@@ -24,7 +24,7 @@ class ChartingGridSprite extends FlxSprite
 		scrollFactor.x = 0;
 		active = false;
 
-		scale.set(ChartingState.GRID_SIZE, ChartingState.GRID_SIZE);
+		scale.set(ChartingState.GRID_CW, ChartingState.GRID_SIZE);
 		loadGrid(color1, color2);
 		updateHitbox();
 		recalcHeight();
@@ -131,7 +131,7 @@ class ChartingGridSprite extends FlxSprite
 			if(column == 0)
 				stripe.x = this.x;
 			else 
-				stripe.x = this.x + ChartingState.GRID_SIZE * column - stripe.width/2;
+				stripe.x = this.x + ChartingState.GRID_CW * column - stripe.width/2;
 			stripe.draw();
 		}
 	}

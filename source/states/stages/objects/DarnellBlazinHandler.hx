@@ -1,6 +1,6 @@
 package states.stages.objects;
 
-import objects.Note;
+import objects.noteShit.Note;
 import objects.Character;
 
 class DarnellBlazinHandler

@@ -2,15 +2,21 @@
 -- Math & Modifier Core
 -- =========================================================================
 
+local function getLaneCount()
+    return math.max(1, math.floor(tonumber(totalColumns) or 4))
+end
+
 local function getStrumPivot(strumID)
-    local base = (strumID > 3) and 4 or 0
+    local laneCount = getLaneCount()
+    local isPlayer = strumID >= laneCount
+    local base = isPlayer and laneCount or 0
 
     local x = 0
-    for i = base, base + 3 do
+    for i = base, base + laneCount - 1 do
         x = x + defaultStrums[i].x
     end
 
-    local pivotX = x / 4
+    local pivotX = x / laneCount
     local pivotY = defaultStrums[base].y
     return pivotX, pivotY
 end
@@ -32,12 +38,13 @@ end
 local invertColumns = {[0] = 1, [1] = 0, [2] = 3, [3] = 2}
 
 local function getSwappedColumnX(strumID, isPlayer, col)
-    local base = isPlayer and 4 or 0
+    local laneCount = getLaneCount()
+    local base = isPlayer and laneCount or 0
     local x = defaultStrums[strumID].x
 
     local flipVal = clamp(getMod('flip', isPlayer, strumID), 0, 1)
     if flipVal ~= 0 then
-        local target = defaultStrums[base + (3 - col)]
+        local target = defaultStrums[base + (laneCount - 1 - col)]
         if target then
             x = lerp(x, target.x, flipVal)
         end
@@ -45,7 +52,8 @@ local function getSwappedColumnX(strumID, isPlayer, col)
 
     local invertVal = clamp(getMod('invert', isPlayer, strumID), 0, 1)
     if invertVal ~= 0 then
-        local target = defaultStrums[base + invertColumns[col]]
+        local invertColumn = laneCount == 4 and invertColumns[col] or (laneCount - 1 - col)
+        local target = defaultStrums[base + invertColumn]
         if target then
             x = lerp(x, target.x, invertVal)
         end
@@ -60,7 +68,8 @@ end
 
 local function getVisualStrumID(strumID)
     if isOppSwapOn() then
-        return (strumID > 3) and (strumID - 4) or (strumID + 4)
+        local laneCount = getLaneCount()
+        return (strumID >= laneCount) and (strumID - laneCount) or (strumID + laneCount)
     end
     return strumID
 end
@@ -71,10 +80,11 @@ end
 
 local function getEffectiveScrollBlend(isPlayer, strumID)
     local scrollBlend = getScrollBlend(isPlayer, strumID)
-    local col = strumID % 4
+    local laneCount = getLaneCount()
+    local col = strumID % laneCount
     local reverseBlend = getOppositeBlend(isPlayer, strumID)
 
-    if col == 1 or col == 2 then
+    if col > 0 and col < laneCount - 1 then
         reverseBlend = clamp(reverseBlend + getMod('cross', isPlayer, strumID), 0, 1)
     end
     if col % 2 == 1 then
@@ -90,7 +100,8 @@ local function getStrumYFromBlend(scrollBlend)
 end
 
 local function getOtherSideStrumID(strumID)
-    return (strumID > 3) and (strumID - 4) or (strumID + 4)
+    local laneCount = getLaneCount()
+    return (strumID >= laneCount) and (strumID - laneCount) or (strumID + laneCount)
 end
 
 local laneStateCache = {}
@@ -102,8 +113,9 @@ function _milyMCClearMathCache()
 end
 
 local function createLaneState(strumID)
-    local isPlayer = (strumID > 3)
-    local col = strumID % 4
+    local laneCount = getLaneCount()
+    local isPlayer = (strumID >= laneCount)
+    local col = strumID % laneCount
     local def = defaultStrums[strumID]
     local scrollBlend = getEffectiveScrollBlend(isPlayer, strumID)
     local baseX = getSwappedColumnX(strumID, isPlayer, col)
@@ -132,7 +144,7 @@ local function createLaneState(strumID)
     local middle2Val = getMod('middle2', isPlayer, strumID)
     if middle2Val ~= 0 then
         local extremidadesX = {[0] = 90, [1] = 205, [2] = 955, [3] = 1065}
-        local targetX = extremidadesX[col]
+        local targetX = laneCount == 4 and extremidadesX[col] or (90 + (col * (975 / math.max(1, laneCount - 1))))
         
         state.x = lerp(state.x, targetX, middle2Val)
     end
@@ -173,31 +185,32 @@ local function getCurrentLinePivot(strumID)
         return cached.x, cached.y
     end
 
-    local isPlayer = (strumID > 3)
-    local base = isPlayer and 4 or 0
+    local laneCount = getLaneCount()
+    local isPlayer = (strumID >= laneCount)
+    local base = isPlayer and laneCount or 0
     local swapBlend = getOppSwapBlend(isPlayer, strumID)
     local sumX, sumY = 0, 0
     local otherSumX, otherSumY = 0, 0
 
-    for i = base, base + 3 do
+    for i = base, base + laneCount - 1 do
         local lane = buildLaneState(i)
         sumX = sumX + lane.x
         sumY = sumY + lane.y
     end
 
-    local pivotX = sumX / 4
-    local pivotY = sumY / 4
+    local pivotX = sumX / laneCount
+    local pivotY = sumY / laneCount
 
     if swapBlend ~= 0 then
-        local otherBase = isPlayer and 0 or 4
-        for i = otherBase, otherBase + 3 do
+        local otherBase = isPlayer and 0 or laneCount
+        for i = otherBase, otherBase + laneCount - 1 do
             local otherLane = buildLaneState(i)
             otherSumX = otherSumX + otherLane.x
             otherSumY = otherSumY + otherLane.y
         end
 
-        pivotX = lerp(pivotX, otherSumX / 4, swapBlend)
-        pivotY = lerp(pivotY, otherSumY / 4, swapBlend)
+        pivotX = lerp(pivotX, otherSumX / laneCount, swapBlend)
+        pivotY = lerp(pivotY, otherSumY / laneCount, swapBlend)
     end
 
     linePivotCache[strumID] = {x = pivotX, y = pivotY}
@@ -206,7 +219,7 @@ end
 
 local function projectPseudo3D(x, y, z)
     local halfX = VP_X
-    local halfY = VP_Y
+    local halfY = VP_Y -- nigga
 
     local fov = math.pi / 2 -- e obgda pro schmoovin' q fez isso antes e eu to adaptando em lua leroleroleroooo
     local aspect = 1

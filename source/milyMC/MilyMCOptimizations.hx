@@ -1,8 +1,8 @@
 package milyMC;
 
 #if LUA_ALLOWED
-import objects.Note;
-import objects.StrumNote;
+import objects.noteShit.Note;
+import objects.noteShit.misc.StrumNote;
 import psychlua.FunkinLua;
 import states.PlayState;
 #end
@@ -20,7 +20,7 @@ class MilyMCOptimizations
 		FunkinLua.registerFunction('_milyMCApplyNoteBatch', applyNoteBatch);
 	}
 
-	static function getNoteBatch(laneMaskBits:Int = 255):Array<Array<Dynamic>>
+	static function getNoteBatch(?laneMaskBits:Int):Array<Array<Dynamic>>
 	{
 		noteBatchCache.resize(0);
 		var game:PlayState = PlayState.instance;
@@ -33,8 +33,9 @@ class MilyMCOptimizations
 			if (note == null)
 				continue;
 
-			var strumID:Int = note.noteData + (note.mustPress ? 4 : 0);
-			if (strumID < 0 || strumID > 7 || (laneMaskBits & (1 << strumID)) == 0)
+			var strumID:Int = game.laneConfig.runtimeIndex(note.noteData, note.mustPress);
+			if (strumID < 0 || strumID >= game.laneConfig.runtimeLaneCount
+				|| (laneMaskBits != null && (laneMaskBits & (1 << strumID)) == 0))
 				continue;
 
 			var noteSpeed:Float = (game.songSpeed * note.multSpeed) / Math.max(0.001, game.playbackRate);
@@ -97,13 +98,14 @@ class MilyMCOptimizations
 			return;
 
 		if (note.scale.x != scaleX) note.scale.x = scaleX;
-		if (note.alpha != alpha) note.alpha = alpha;
+		if (!note.isGuitarHeroSustainMissed() && note.alpha != alpha) note.alpha = alpha;
 		applyBrightness(note, brightness);
 
 		if (!isSustainNote)
 		{
 			note.milyMCSustainDrawLength = 0;
 			note.milyMCSustainTileLength = 0;
+			note.milyMCSustainStrip = false;
 			if (note.x != x) note.x = x;
 			if (note.y != y) note.y = y;
 			if (note.angle != angle) note.angle = angle;
@@ -127,7 +129,7 @@ class MilyMCOptimizations
 		if (note.x != finalX) note.x = finalX;
 		if (note.y != finalY) note.y = finalY;
 
-		if (!note.isSustainEnd && drawLength > 1 && note.frameHeight > 0)
+		if (!note.isSustainEnd && drawLength > 0 && note.frameHeight > 0)
 		{
 			var finalScaleY:Float = Math.max(0.001, drawLength / Math.max(1, note.frameHeight));
 			if (note.scale.y != finalScaleY) note.scale.y = finalScaleY;
@@ -135,11 +137,13 @@ class MilyMCOptimizations
 			var naturalFrameHeight:Float = note.frameHeight - (note.antialiasing ? 1 : 0);
 			note.milyMCSustainDrawLength = drawLength;
 			note.milyMCSustainTileLength = Math.max(1, naturalFrameHeight * Math.abs(scaleY));
+			note.milyMCSustainStrip = true;
 		}
 		else
 		{
 			note.milyMCSustainDrawLength = 0;
 			note.milyMCSustainTileLength = 0;
+			note.milyMCSustainStrip = !note.isSustainEnd;
 			if (note.scale.y != scaleY) note.scale.y = scaleY;
 		}
 	}

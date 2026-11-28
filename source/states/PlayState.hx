@@ -37,10 +37,14 @@ import openfl.filters.ShaderFilter;
 #end
 
 import objects.VideoSprite;
-import objects.Note.EventNote;
+import objects.noteShit.Note.EventNote;
 import objects.*;
-import objects.NoteRuntimeLane.NoteRuntimeCollection;
-import objects.NoteRuntimeLane.NoteRuntimeScope;
+import objects.noteShit.*;
+import objects.noteShit.misc.*; // oops
+import objects.noteShit.notes.*; // oops
+import objects.noteShit.sustains.*; // oops
+import objects.noteShit.notes.NoteRuntimeLane.NoteRuntimeCollection;
+import objects.noteShit.notes.NoteRuntimeLane.NoteRuntimeScope;
 import states.stages.*;
 import states.stages.objects.*;
 
@@ -211,12 +215,33 @@ class PlayState extends ScriptedState
 		uiPrefix = uiPostfix = "";
 		if (value != "normal" && value != '')
 		{
-			uiPrefix = value.split("-pixel")[0].trim() + 'UI/';
+			if (value != "pixel")
+				uiPrefix = value.split("-pixel")[0].trim() + 'UI/';
 			if (value == "pixel" || value.endsWith("-pixel")) uiPostfix = "-pixel";
 		}
 		return stageUI = value;
 	}
-	public static function formatUI(key:String):String {
+	public static function formatUI(key:String, ?category:String):String {
+		if (uiPrefix.length > 0)
+			return '$uiPrefix$key$uiPostfix';
+
+		var path:String = '';
+
+		if (category == 'countdown' || key == 'ready' || key == 'set' || key == 'go')
+			path = 'game/ui/hud/countdown/';
+		else if (category == 'combo' || key == 'combo' || (key.startsWith('num') && key.length == 4))
+			path = 'game/ui/hud/combo/';
+		else if (category == 'ratings' || key == 'neat' || key == 'sick' || key == 'good' || key == 'bad' || key == 'shit')
+			path = 'game/ui/hud/ratings/';
+		else if (key == 'healthBar' || key == 'timeBar')
+			path = 'game/ui/';
+
+		// it should have a less NASTY way to do that, but since i'm already recoding ts in the future, it wont take too long
+		// so sorry about the wrid shit and all  .. 
+
+		if (path.length > 0)
+			return '$path$key$uiPostfix';
+
 		return '$uiPrefix$key$uiPostfix';
 	}
 
@@ -319,10 +344,24 @@ class PlayState extends ScriptedState
 	 * Group containing all notes currently on-screen.
 	*/
 	public var notes:FlxTypedGroup<Note>;
+
+	/**
+	 * Owns notes waiting to enter the live note group.
+	*/
+	public var noteSpawnQueue:NoteSpawnQueue = new NoteSpawnQueue();
+
 	/**
 	 * Array containing all notes queued to spawn later.
 	*/
-	public var unspawnNotes:Array<Note> = [];
+	public var unspawnNotes(get, set):Array<Note>;
+	function get_unspawnNotes():Array<Note>
+		return noteSpawnQueue.pending;
+	
+	function set_unspawnNotes(value:Array<Note>):Array<Note>
+	{
+		noteSpawnQueue.replace(value);
+		return noteSpawnQueue.pending;
+	}
 	/**
 	 * Array containing all events queued to be triggered later.
 	*/
@@ -362,6 +401,7 @@ class PlayState extends ScriptedState
 	public var strumsCollection(default, null):NoteRuntimeCollection;
 	public var noteSplash(default, null):SplashRuntime;
 	public var holdSplash(default, null):SplashRuntime;
+	public var laneConfig:NoteLaneConfig = new NoteLaneConfig();
 	/**
 	 * Group containing all note splashes.
 	*/
@@ -656,6 +696,10 @@ class PlayState extends ScriptedState
 
 		// for lua
 		instance = this;
+		laneConfig = new NoteLaneConfig(SONG != null ? SONG.keyCount : null);
+		totalColumns = laneConfig.laneCount;
+		keysArray = laneConfig.inputActions();
+		resizeNoteLaneStorage();
 		initNoteRuntimeAPI();
 		backend.ResolutionManager.syncForState(this);
 		// Keep the dimensions that will be used by objects created before script onCreate callbacks. ( SORRY JULIEEEEE )
@@ -666,12 +710,12 @@ class PlayState extends ScriptedState
 		PauseSubState.resetVariables();
 		playbackRate = ClientPrefs.getGameplaySetting('songspeed');
 
-		keysArray = [
+		/* keysArray = [
 			'note_left',
 			'note_down',
 			'note_up',
 			'note_right'
-		];
+		]; */
 
 		if(FlxG.sound.music != null)
 			FlxG.sound.music.stop();
@@ -1170,6 +1214,7 @@ class PlayState extends ScriptedState
 		lua.set('stepCrochet', Conductor.stepCrochet);
 		lua.set('songLength', FlxG.sound.music.length);
 		lua.set('songName', SONG.song);
+		lua.set('totalColumns', totalColumns);
 		lua.set('songPath', Paths.formatToSongPath(SONG.song));
 		lua.set('loadedSongName', Song.loadedSongName);
 		lua.set('loadedSongPath', Paths.formatToSongPath(Song.loadedSongName));
@@ -1224,7 +1269,7 @@ class PlayState extends ScriptedState
 		lua.set('botPlay', cpuControlled);
 		lua.set('practice', practiceMode);
 		
-		for (i in 0...4) {
+		for (i in 0...totalColumns) {
 			lua.set('defaultPlayerStrumX' + i, 0);
 			lua.set('defaultPlayerStrumY' + i, 0);
 			lua.set('defaultOpponentStrumX' + i, 0);
@@ -1414,10 +1459,12 @@ class PlayState extends ScriptedState
 			if(!player && ClientPrefs.data.middleScroll)
 			{
 				oldX += 310;
-				if(strum.noteData > 1)
+				if(laneConfig.isMiddleScrollRightLane(strum.noteData))
 					oldX += oldWidth / 2 + 25;
 			}
-			oldX += Note.swagWidth * strum.noteData;
+			oldX += laneConfig.laneSpacing() * strum.noteData
+				+ laneConfig.laneVisualCenterOffset(strum.width / laneConfig.laneVisualScale());
+			oldX += laneConfig.laneGroupOffset();
 			oldX += 50;
 			if(player)
 				oldX += oldWidth / 2;
@@ -1426,11 +1473,13 @@ class PlayState extends ScriptedState
 			if(!player && ClientPrefs.data.middleScroll)
 			{
 				newX += 310;
-				if(strum.noteData > 1)
+				if(laneConfig.isMiddleScrollRightLane(strum.noteData))
 					newX += FlxG.width / 2 + 25;
 			}
 
-			newX += Note.swagWidth * strum.noteData;
+			newX += laneConfig.laneSpacing() * strum.noteData
+				+ laneConfig.laneVisualCenterOffset(strum.width / laneConfig.laneVisualScale());
+			newX += laneConfig.laneGroupOffset();
 			newX += 50;
 			if(player)
 				newX += FlxG.width / 2;
@@ -1441,7 +1490,7 @@ class PlayState extends ScriptedState
 			if(closeTo(strum.y, strum.downScroll ? oldHeight - strum.height - 50 : 50))
 				strum.y = strum.downScroll ? getDownscrollStrumY(strum) : 50;
 
-			var runtimeIndex:Int = strum.noteData + (player ? 4 : 0);
+			var runtimeIndex:Int = laneConfig.runtimeIndex(strum.noteData, player);
 			strumLane[runtimeIndex]?.applyToStrum(strum);
 			strums[runtimeIndex]?.applyToStrum(strum);
 		}
@@ -1478,18 +1527,33 @@ class PlayState extends ScriptedState
 
 	function initNoteRuntimeAPI():Void
 	{
-		if (noteLanes.length != 8)
-			noteLanes = [for (index in 0...8) new NoteRuntimeLane(this, index, MOVING_NOTES)];
-		if (strumLane.length != 8)
-			strumLane = [for (index in 0...8) new NoteRuntimeLane(this, index, RECEPTOR)];
-		if (strums.length != 8)
-			strums = [for (index in 0...8) new NoteRuntimeLane(this, index, ALL)];
+		var runtimeLaneCount:Int = laneConfig.runtimeLaneCount;
+		if (noteLanes.length != runtimeLaneCount)
+			noteLanes = [for (index in 0...runtimeLaneCount) new NoteRuntimeLane(this, index, MOVING_NOTES)];
+		if (strumLane.length != runtimeLaneCount)
+			strumLane = [for (index in 0...runtimeLaneCount) new NoteRuntimeLane(this, index, RECEPTOR)];
+		if (strums.length != runtimeLaneCount)
+			strums = [for (index in 0...runtimeLaneCount) new NoteRuntimeLane(this, index, ALL)];
 
 		noteLaneCollection ??= new NoteRuntimeCollection(this, noteLanes, MOVING_NOTES);
 		strumLaneCollection ??= new NoteRuntimeCollection(this, strumLane, RECEPTOR);
 		strumsCollection ??= new NoteRuntimeCollection(this, strums, ALL);
 		noteSplash ??= new SplashRuntime(this, false);
 		holdSplash ??= new SplashRuntime(this, true);
+	}
+
+	function resizeNoteLaneStorage():Void
+	{
+		var runtimeLaneCount:Int = laneConfig.runtimeLaneCount;
+		strumsblockedFNF.resize(totalColumns);
+		strumSkinOverrides.resize(runtimeLaneCount);
+		noteSkinOverrides.resize(runtimeLaneCount);
+		strumRGBOverrides.resize(runtimeLaneCount);
+		noteRGBOverrides.resize(runtimeLaneCount);
+		strumRGBAllowedOverrides.resize(runtimeLaneCount);
+		noteRGBAllowedOverrides.resize(runtimeLaneCount);
+		splashSkinOverrides.resize(totalColumns);
+		holdSplashSkinOverrides.resize(totalColumns);
 	}
 
 	public function getRuntimeLaneCollection(value:Dynamic):NoteRuntimeCollection
@@ -1566,7 +1630,7 @@ class PlayState extends ScriptedState
 		var skin:String = noteSkinOverrides[index];
 		if (skin != null && skin.length > 0)
 			applyNoteSkinOverride(note, skin);
-		if (note.noteData >= 0 && note.noteData < 4)
+		if (note.noteData >= 0 && note.noteData < totalColumns)
 		{
 			var splashSkin:String = splashSkinOverrides[note.noteData];
 			if (splashSkin != null)
@@ -1753,7 +1817,7 @@ class PlayState extends ScriptedState
 
 	function getDefaultRuntimePalette(index:Int):Array<FlxColor>
 	{
-		var noteData:Int = Std.int(Math.abs(index) % 4);
+		var noteData:Int = NoteLaneConfig.paletteIndex(Std.int(Math.abs(index)));
 		var palette:Array<FlxColor> = PlayState.isPixelStage ? ClientPrefs.data.arrowRGBPixel[noteData] : ClientPrefs.data.arrowRGB[noteData];
 		if (palette == null || palette.length < 3)
 			return [FlxColor.RED, FlxColor.GREEN, FlxColor.BLUE];
@@ -1791,11 +1855,11 @@ class PlayState extends ScriptedState
 		return [for (value in values) NoteRuntimeLane.colorFromDynamic(value)];
 	}
 
-	static function splashTargetIndices(noteIndex:Null<Int>):Array<Int>
+	function splashTargetIndices(noteIndex:Null<Int>):Array<Int>
 	{
 		if (noteIndex == null)
-			return [0, 1, 2, 3];
-		return noteIndex >= 0 && noteIndex < 4 ? [noteIndex] : [];
+			return [for (index in 0...totalColumns) index];
+		return noteIndex >= 0 && noteIndex < totalColumns ? [noteIndex] : [];
 	}
 
 	function forEachActiveGameplayNote(callback:Note->Void):Void
@@ -1812,15 +1876,15 @@ class PlayState extends ScriptedState
 	}
 
 	function getRuntimeNoteIndex(note:Note):Int
-		return note.noteData + (note.mustPress ? 4 : 0);
+		return laneConfig.runtimeIndex(note.noteData, note.mustPress);
 
-	static function parseStrumRuntimeTarget(target:Dynamic, defaultStatic:Bool, defaultNotes:Bool):StrumRuntimeTarget
+	function parseStrumRuntimeTarget(target:Dynamic, defaultStatic:Bool, defaultNotes:Bool):StrumRuntimeTarget
 	{
 		var result:StrumRuntimeTarget = {staticIndices: [], noteIndices: []};
 		if (target == null)
 		{
-			addIndices(result.staticIndices, [0, 1, 2, 3, 4, 5, 6, 7]);
-			addIndices(result.noteIndices, [0, 1, 2, 3, 4, 5, 6, 7]);
+			addIndices(result.staticIndices, [for (index in 0...laneConfig.runtimeLaneCount) index]);
+			addIndices(result.noteIndices, [for (index in 0...laneConfig.runtimeLaneCount) index]);
 			return result;
 		}
 
@@ -1830,10 +1894,10 @@ class PlayState extends ScriptedState
 			switch (raw)
 			{
 				case 'notes' | 'note':
-					addIndices(result.noteIndices, [0, 1, 2, 3, 4, 5, 6, 7]);
+					addIndices(result.noteIndices, [for (index in 0...laneConfig.runtimeLaneCount) index]);
 					return result;
 				case 'static' | 'strum' | 'strums' | 'receptor' | 'receptors':
-					addIndices(result.staticIndices, [0, 1, 2, 3, 4, 5, 6, 7]);
+					addIndices(result.staticIndices, [for (index in 0...laneConfig.runtimeLaneCount) index]);
 					return result;
 			}
 		}
@@ -1880,7 +1944,7 @@ class PlayState extends ScriptedState
 		return result;
 	}
 
-	static function selectorToIndices(selector:Dynamic):Array<Int>
+	function selectorToIndices(selector:Dynamic):Array<Int>
 	{
 		if (selector == null)
 			return [];
@@ -1906,7 +1970,7 @@ class PlayState extends ScriptedState
 		return [];
 	}
 
-	static function selectorStringToIndices(value:String):Array<Int>
+	function selectorStringToIndices(value:String):Array<Int>
 	{
 		value = value.toLowerCase().trim();
 		if (value.contains(',') || value.contains(' '))
@@ -1921,20 +1985,20 @@ class PlayState extends ScriptedState
 
 		return switch (value)
 		{
-			case 'bf' | 'boyfriend' | 'ply' | 'player': [4, 5, 6, 7];
-			case 'dad' | 'opponent' | 'opp': [0, 1, 2, 3];
-			case 'both' | 'all' | 'gen' | 'strum_gen': [0, 1, 2, 3, 4, 5, 6, 7];
-			case 'left': [0, 4];
-			case 'down': [1, 5];
-			case 'up': [2, 6];
-			case 'right': [3, 7];
+			case 'bf' | 'boyfriend' | 'ply' | 'player': [for (lane in 0...totalColumns) laneConfig.runtimeIndex(lane, true)];
+			case 'dad' | 'opponent' | 'opp': [for (lane in 0...totalColumns) laneConfig.runtimeIndex(lane, false)];
+			case 'both' | 'all' | 'gen' | 'strum_gen': [for (index in 0...laneConfig.runtimeLaneCount) index];
+			case 'left': [laneConfig.runtimeIndex(0, false), laneConfig.runtimeIndex(0, true)];
+			case 'down': totalColumns > 1 ? [laneConfig.runtimeIndex(1, false), laneConfig.runtimeIndex(1, true)] : [];
+			case 'up': totalColumns > 2 ? [laneConfig.runtimeIndex(2, false), laneConfig.runtimeIndex(2, true)] : [];
+			case 'right': totalColumns > 3 ? [laneConfig.runtimeIndex(3, false), laneConfig.runtimeIndex(3, true)] : [];
 			default:
 				var parsed:Null<Int> = Std.parseInt(value);
 				parsed != null ? clampStrumIndex(parsed) : [];
 		}
 	}
 
-	static function selectorObjectLooseIndices(selector:Dynamic):Array<Int>
+	function selectorObjectLooseIndices(selector:Dynamic):Array<Int>
 	{
 		var result:Array<Int> = [];
 		for (field in Reflect.fields(selector))
@@ -1946,17 +2010,17 @@ class PlayState extends ScriptedState
 		return result;
 	}
 
-	static function addIndices(target:Array<Int>, source:Array<Int>):Void
+	function addIndices(target:Array<Int>, source:Array<Int>):Void
 	{
 		if (source == null)
 			return;
 		for (index in source)
-			if (index >= 0 && index < 8 && !target.contains(index))
+			if (index >= 0 && index < laneConfig.runtimeLaneCount && !target.contains(index))
 				target.push(index);
 	}
 
-	static function clampStrumIndex(index:Int):Array<Int>
-		return index >= 0 && index < 8 ? [index] : [];
+	function clampStrumIndex(index:Int):Array<Int>
+		return index >= 0 && index < laneConfig.runtimeLaneCount ? [index] : [];
 
 	static function dynamicToInt(value:Dynamic):Null<Int>
 	{
@@ -3055,7 +3119,7 @@ class PlayState extends ScriptedState
 	@:dox(hide) function cacheCountdown()
 	{
 		var introAssets:Map<String, Array<String>> = new Map<String, Array<String>>();
-		var introImagesArray:Array<String> = [formatUI('ready'), formatUI('set'), formatUI('go')];
+		var introImagesArray:Array<String> = [formatUI('ready', 'countdown'), formatUI('set', 'countdown'), formatUI('go', 'countdown')];
 		introAssets.set(stageUI, introImagesArray);
 		var introAlts:Array<String> = introAssets.get(stageUI);
 		for (asset in introAlts) Paths.image(asset);
@@ -3130,8 +3194,8 @@ class PlayState extends ScriptedState
 	public function countdownTick(tick:Countdown):Void {
 		if (skipCountdown) return;
 		
-		var introImagesArray:Array<String> = [formatUI('ready'), formatUI('set'), formatUI('go')];
-		introAssets.set(stageUI, [formatUI('ready'), formatUI('set'), formatUI('go')]);
+		var introImagesArray:Array<String> = [formatUI('ready', 'countdown'), formatUI('set', 'countdown'), formatUI('go', 'countdown')];
+		introAssets.set(stageUI, [formatUI('ready', 'countdown'), formatUI('set', 'countdown'), formatUI('go', 'countdown')]);
 		
 		var introAlts:Array<String> = introAssets.get(stageUI);
 		var antialias:Bool = (ClientPrefs.data.antialiasing && !isPixelStage);
@@ -3230,7 +3294,7 @@ class PlayState extends ScriptedState
 				daNote.ignoreNote = true;
 
 				daNote.kill();
-				unspawnNotes.remove(daNote);
+				noteSpawnQueue.remove(daNote);
 				daNote.destroy();
 			}
 			--i;
@@ -3562,108 +3626,25 @@ class PlayState extends ScriptedState
 		Conductor.mapBPMChanges(songData, EVENTS);
 		Conductor.setCurrentBPM(Conductor.getBPMFromSeconds(0).bpm);
 
-		var oldNote:Note = null;
 		var sectionsData:Array<SwagSection> = PlayState.SONG.notes;
-		var ghostNotesCaught:Int = 0;
-	
-		for (sectionI => section in sectionsData)
-		{
-			for (i => songNotes in section.sectionNotes) {
-				var spawnTime: Float = songNotes[0];
-				var noteColumn: Int = Std.int(songNotes[1] % totalColumns);
-				var holdLength: Float = songNotes[2];
-				var noteType: String = !Std.isOfType(songNotes[3], String) ? Note.defaultNoteTypes[songNotes[3]] : songNotes[3];
-				if (Math.isNaN(holdLength))
-					holdLength = 0.0;
-
-				var gottaHitNote:Bool = (songNotes[1] < totalColumns);
-
-				if (i > 0) {
-					var matches:Bool = false;
-					for (evilNote in unspawnNotes) {
-						if (noteColumn == evilNote.noteData && gottaHitNote == evilNote.mustPress && evilNote.noteType == noteType) {
-							if (Math.abs(spawnTime - evilNote.strumTime + delay) > FlxMath.EPSILON) continue;
-							ghostNotesCaught ++;
-							matches = true;
-							break;
-						}
-					}
-					if (matches)
-						continue;
-				}
-
-				var swagNote:Note = new Note(spawnTime, noteColumn, oldNote);
-				var isAlt: Bool = section.altAnim && !gottaHitNote;
-				swagNote.gfNote = (section.gfSection && gottaHitNote == section.mustHitSection);
-				swagNote.animSuffix = isAlt ? "-alt" : "";
-				swagNote.sustainLength = holdLength;
-				swagNote.mustPress = gottaHitNote;
-				swagNote.noteType = noteType;
-				assignExtraCharacterToNote(swagNote);
-				swagNote.section = sectionI;
-				applyRuntimeNoteOverrides(swagNote);
-	
-				swagNote.scrollFactor.set();
-				unspawnNotes.push(swagNote);
-				
-				var sustainStartStep:Float = Conductor.getStep(spawnTime);
-				var sustainEndStep:Float = Conductor.getStep(spawnTime + swagNote.sustainLength);
-				var sustainEndTime:Float = swagNote.strumTime + swagNote.sustainLength;
-				final roundSus:Int = Math.round(sustainEndStep - sustainStartStep);
-				if(roundSus > 0)
-				{
-					for (susNote in 0...roundSus) {
-						oldNote = unspawnNotes[Std.int(unspawnNotes.length - 1)];
-
-						var sustainTime:Float = Conductor.stepToSeconds(sustainStartStep + susNote);
-						var sustainNextTime:Float = Conductor.stepToSeconds(sustainStartStep + susNote + 1);
-						var sustainNote:Note = new Note(sustainTime, noteColumn, oldNote, true);
-						sustainNote.sustainLength = sustainNextTime - sustainTime;
-						if (susNote == roundSus - 1) // pretty sus
-						{
-							sustainNote.visualStrumTime = sustainEndTime;
-							sustainNote.sustainLength = Math.max(0, sustainEndTime - sustainNote.strumTime);
-						}
-						sustainNote.animSuffix = swagNote.animSuffix;
-						sustainNote.mustPress = swagNote.mustPress;
-						sustainNote.noteType = swagNote.noteType;
-						assignExtraCharacterToNote(sustainNote);
-						sustainNote.gfNote = swagNote.gfNote;
-						sustainNote.scrollFactor.set();
-						sustainNote.section = sectionI;
-						sustainNote.parent = swagNote;
-						applyRuntimeNoteOverrides(sustainNote);
-						unspawnNotes.push(sustainNote);
-						swagNote.tail.push(sustainNote);
-						
-						if (sustainNote.mustPress) sustainNote.x += FlxG.width / 2; // general offset
-						else if(ClientPrefs.data.middleScroll)
-						{
-							sustainNote.x += 310;
-							if(noteColumn > 1) //Up and Right
-								sustainNote.x += FlxG.width / 2 + 25;
-						}
-					}
-				}
-
-				if (swagNote.mustPress)
-				{
-					swagNote.x += FlxG.width / 2; // general offset
-				}
-				else if(ClientPrefs.data.middleScroll)
-				{
-					swagNote.x += 310;
-					if(noteColumn > 1) //Up and Right
-					{
-						swagNote.x += FlxG.width / 2 + 25;
-					}
-				}
-				if(!noteTypes.contains(swagNote.noteType))
-					noteTypes.push(swagNote.noteType);
-
-				oldNote = swagNote;
-			}
-		}
+		var ghostNotesCaught:Int = NoteChartBuilder.buildGameplay(sectionsData, laneConfig, noteSpawnQueue, delay,
+			ClientPrefs.data.middleScroll, FlxG.width,
+			function(note:Note, sectionIndex:Int, section:SwagSection):Void
+			{
+				assignExtraCharacterToNote(note);
+				applyRuntimeNoteOverrides(note);
+				// trace('goznado gostoso');
+			},
+			function(sustainNote:Note):Void
+			{
+				assignExtraCharacterToNote(sustainNote);
+				applyRuntimeNoteOverrides(sustainNote);
+			},
+			function(noteType:String):Void
+			{
+				if (!noteTypes.contains(noteType))
+					noteTypes.push(noteType);
+			}); // hi
 		
 		if (ghostNotesCaught > 0)
 			trace('(${SONG.song}) $ghostNotesCaught duplicate notes ignored');
@@ -3686,7 +3667,7 @@ class PlayState extends ScriptedState
 			});
 		}
 
-		unspawnNotes.sort(sortByTime);
+		noteSpawnQueue.sort(sortByTime);
 		generatedMusic = true;
 	}
 
@@ -3797,7 +3778,7 @@ class PlayState extends ScriptedState
 		var strumLineX:Float = ClientPrefs.data.middleScroll ? STRUM_X_MIDDLESCROLL : STRUM_X;
 		var strumLineY:Float = 50;
 		
-		for (i in 0 ... 4) {
+		for (i in 0...totalColumns) {
 			var babyArrow:StrumNote = new StrumNote(strumLineX, strumLineY, i, player ? 1 : 0);
 			babyArrow.downScroll = ClientPrefs.data.downScroll;
 			
@@ -3814,7 +3795,7 @@ class PlayState extends ScriptedState
 			} else {
 				if (ClientPrefs.data.middleScroll) {
 					babyArrow.x += 310;
-					if (i > 1) { //Up and Right
+					if (laneConfig.isMiddleScrollRightLane(i)) {
 						babyArrow.x += FlxG.width / 2 + 25;
 					}
 				}
@@ -3823,8 +3804,9 @@ class PlayState extends ScriptedState
 
 			strumLineNotes.add(babyArrow);
 			babyArrow.playerPosition();
+			laneConfig.adjustStrumVisual(babyArrow);
 
-			var runtimeIndex:Int = i + (player ? 4 : 0);
+			var runtimeIndex:Int = laneConfig.runtimeIndex(i, player);
 			if (strumSkinOverrides[runtimeIndex] != null)
 				applyStrumSkinOverride(runtimeIndex, strumSkinOverrides[runtimeIndex]);
 			else
@@ -4107,21 +4089,17 @@ class PlayState extends ScriptedState
 		if (unspawnNotes[0] != null)
 		{
 			var time:Float = getNoteSpawnTime(unspawnNotes[0]);
-
-			while (unspawnNotes.length > 0 && unspawnNotes[0].strumTime - Conductor.songPosition < time)
-			{
-				var dunceNote:Note = unspawnNotes[0];
-				// Apply runtime changes lazily
-				applyRuntimeNoteOverrides(dunceNote);
-				notes.insert(0, dunceNote);
-				dunceNote.spawned = true;
-
-				callOnLuas('onSpawnNote', [notes.members.indexOf(dunceNote), dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
-				callOnHScript('onSpawnNote', [dunceNote]);
-
-				var index:Int = unspawnNotes.indexOf(dunceNote);
-				unspawnNotes.splice(index, 1);
-			}
+			noteSpawnQueue.spawnReady(notes, Conductor.songPosition, time,
+				function(dunceNote:Note):Void
+				{
+					// Apply runtime changes lazily before the note becomes visible
+					applyRuntimeNoteOverrides(dunceNote);
+				},
+				function(dunceNote:Note):Void
+				{
+					callOnLuas('onSpawnNote', [notes.members.indexOf(dunceNote), dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
+					callOnHScript('onSpawnNote', [dunceNote]);
+				});
 		}
 
 		if (generatedMusic)
@@ -4137,42 +4115,16 @@ class PlayState extends ScriptedState
 				{
 					if(startedCountdown)
 					{
-						var noteInd:Int = 0;
-						while (noteInd < notes.length) {
-							var daNote:Note = notes.members[noteInd ++];
-							if (daNote == null || !daNote.exists || !daNote.alive)
-								continue;
-							
-							var strumGroup:FlxTypedGroup<StrumNote> = playerStrums;
-							if(!daNote.mustPress) strumGroup = opponentStrums;
-
-							var strum:StrumNote = strumGroup.members[daNote.noteData];
-							daNote.followStrumNote(strum, songSpeed / playbackRate);
-
-							if (daNote.mustPress) {
-								if(cpuControlled && !daNote.blockHit && daNote.canBeHit && (daNote.isSustainNote || daNote.strumTime <= Conductor.songPosition))
-									goodNoteHit(daNote);
-							} else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
-								opponentNoteHit(daNote);
-
-							if (daNote.isSustainNote && strum.sustainReduce)
-								daNote.clipToStrumNote(strum);
-
-							// Kill extremely late notes and cause misses
-							if (!daNote.canBeHit && !daNote.tooLate && !daNote.wasGoodHit && daNote.strumTime < Conductor.songPosition - Conductor.safeZoneOffset) {
-								if (daNote.mustPress && !cpuControlled && !daNote.ignoreNote && !endingSong)
-									noteMiss(daNote);
-								daNote.tooLate = true;
-							}
-							
-							if ((daNote.tooLate || daNote.wasGoodHit) && Conductor.songPosition - daNote.strumTime - daNote.sustainLength > noteKillOffset) {
-								daNote.active = daNote.visible = false;
-								invalidateNote(daNote);
-							}
-							
-							if (!daNote.exists || !daNote.alive)
-								noteInd --;
-						}
+						NoteLifecycle.updateGameplay(notes, playerStrums, opponentStrums, Conductor.songPosition,
+							Conductor.safeZoneOffset, noteKillOffset, songSpeed, playbackRate, cpuControlled,
+							function(note:Note):Void goodNoteHit(note),
+							function(note:Note):Void
+							{
+								if (!endingSong)
+									noteMiss(note);
+							},
+							function(note:Note):Void opponentNoteHit(note),
+							function(note:Note):Void invalidateNote(note));
 					}
 					else
 					{
@@ -5807,7 +5759,7 @@ class PlayState extends ScriptedState
 
 		var x:Float = 0;
 		var y:Float = 0;
-		switch(Std.int(Math.abs(note.noteData)) % 4)
+		switch(NoteLaneConfig.singAnimationIndex(note.noteData))
 		{
 			case 0: x = -amount;
 			case 1: y = amount;
@@ -5999,7 +5951,7 @@ class PlayState extends ScriptedState
 			daNote.visible = false;
 			invalidateNote(daNote);
 		}
-		unspawnNotes = [];
+		noteSpawnQueue.clear();
 		eventNotes = [];
 	}
 	
@@ -6044,9 +5996,9 @@ class PlayState extends ScriptedState
 	@:dox(hide) private function cachePopUpScore()
 	{
 		for (rating in ratingsData)
-			Paths.image(formatUI(rating.image));
+			Paths.image(formatUI(rating.image, 'ratings'));
 		for (i in 0...10)
-			Paths.image(formatUI('num$i'));
+			Paths.image(formatUI('num$i', 'combo'));
 	}
 
 	private function popUpScore(note:Note = null):Void
@@ -6093,7 +6045,7 @@ class PlayState extends ScriptedState
 
 		var antialias:Bool = (ClientPrefs.data.antialiasing && !isPixelStage);
 
-		rating.loadGraphic(Paths.image(formatUI(daRating.image)));
+		rating.loadGraphic(Paths.image(formatUI(daRating.image, 'ratings')));
 		rating.screenCenter();
 		rating.x = placement - 40;
 		rating.y -= 60;
@@ -6105,7 +6057,7 @@ class PlayState extends ScriptedState
 		rating.y -= ClientPrefs.data.comboOffset[1];
 		rating.antialiasing = antialias;
 
-		var comboSpr:FlxSprite = new FlxSprite().loadGraphic(Paths.image(formatUI('combo')));
+		var comboSpr:FlxSprite = new FlxSprite().loadGraphic(Paths.image(formatUI('combo', 'combo')));
 		comboSpr.screenCenter();
 		comboSpr.x = placement;
 		comboSpr.acceleration.y = FlxG.random.int(200, 300) * playbackRate * playbackRate;
@@ -6142,7 +6094,7 @@ class PlayState extends ScriptedState
 		var separatedScore:String = Std.string(combo).lpad('0', 3);
 		for (i in 0...separatedScore.length)
 		{
-			var numScore:FlxSprite = new FlxSprite().loadGraphic(Paths.image(formatUI('num${separatedScore.charAt(i)}')));
+			var numScore:FlxSprite = new FlxSprite().loadGraphic(Paths.image(formatUI('num${separatedScore.charAt(i)}', 'combo')));
 			numScore.screenCenter();
 			numScore.x = placement + (43 * daLoop) - 90 + ClientPrefs.data.comboOffset[2];
 			numScore.y += 80 - ClientPrefs.data.comboOffset[3];
@@ -6228,13 +6180,7 @@ class PlayState extends ScriptedState
 			Conductor.songPosition = FlxG.sound.music.time + Conductor.offset;
 		
 		// obtain notes that the player can hit
-		var highestNote:Note = null;
-		for (n in notes) {
-			if (n != null && !n.isSustainNote && n.noteData == key && !strumsblockedFNF[n.noteData] && n.canBeHit && n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit) {
-				if (highestNote == null || n.hitPriority > highestNote.hitPriority || (n.hitPriority == highestNote.hitPriority && n.strumTime < highestNote.strumTime))
-					highestNote = n;
-			}
-		}
+		var highestNote:Note = NoteInputRules.findAurudo(notes.members, key, strumsblockedFNF);
 		
 		if (highestNote != null) {
 			goodNoteHit(highestNote);
@@ -6322,21 +6268,11 @@ class PlayState extends ScriptedState
 
 		if (startedCountdown && !inCutscene && !boyfriend.stunned && generatedMusic)
 		{
-			if (notes.length > 0) {
-				for (n in notes) { // I can't do a filter here, that's kinda awesome
-					var canHit:Bool = (n != null && !strumsblockedFNF[n.noteData] && n.canBeHit
-						&& n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit);
-
-					if (guitarHeroSustains)
-						canHit = canHit && n.parent != null && n.parent.wasGoodHit;
-
-					if (canHit && n.isSustainNote) {
-						var released:Bool = !holdArray[n.noteData];
-
-						if (!released)
-							goodNoteHit(n);
-					}
-				}
+			if (notes.length > 0)
+			{
+				for (note in notes)
+					if (NoteInputRules.canHitSustain(note, strumsblockedFNF, guitarHeroSustains) && holdArray[note.noteData])
+						goodNoteHit(note);
 			}
 
 			if (!holdArray.contains(true) || endingSong)
@@ -6359,7 +6295,7 @@ class PlayState extends ScriptedState
 	 * 
 	 * @param 	daNote 	The missed note.
 	*/
-	function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Hurt Notes
+	function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Mine Notes
 		var result:Dynamic = callOnLuas('noteMissPre', [notes.members.indexOf(daNote), daNote.noteData, daNote.noteType, daNote.isSustainNote]);
 		if (result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) result = callOnHScript('noteMissPre', [daNote]);
 		if (result == LuaUtils.Function_Stop) return;
@@ -6468,7 +6404,8 @@ class PlayState extends ScriptedState
 				var postfix:String = '';
 				if (note != null) postfix = note.animSuffix;
 
-				var animToPlay:String = singAnimations[Std.int(Math.abs(Math.min(singAnimations.length-1, direction)))] + 'miss' + postfix;
+				var singDirection:Int = note != null ? NoteLaneConfig.singAnimationIndex(note.noteData) : Std.int(Math.abs(Math.min(singAnimations.length - 1, direction)));
+				var animToPlay:String = singAnimations[singDirection] + 'miss' + postfix;
 				char.playAnim(animToPlay, true);
 			}
 			
@@ -6505,7 +6442,7 @@ class PlayState extends ScriptedState
 				char.specialAnim = true;
 				char.heyTimer = 0.6;
 			} else if(note.shouldPlayAnim()) {
-				var animToPlay:String = singAnimations[Std.int(Math.abs(Math.min(singAnimations.length-1, note.noteData)))] + note.animSuffix;
+				var animToPlay:String = singAnimations[NoteLaneConfig.singAnimationIndex(note.noteData)] + note.animSuffix;
 
 				if (char.playSingAnimation(animToPlay, note.isSustainNote))
 					applyCameraMove(note, char);
@@ -6556,7 +6493,7 @@ class PlayState extends ScriptedState
 		var char:Character = noteCharacter;
 		if (!note.hitCausesMiss) { //Common notes
 			if (note.shouldPlayAnim()) {
-				var animToPlay:String = singAnimations[Std.int(Math.abs(Math.min(singAnimations.length-1, note.noteData)))] + note.animSuffix;
+				var animToPlay:String = singAnimations[NoteLaneConfig.singAnimationIndex(note.noteData)] + note.animSuffix;
 				
 				if (char != null) {
 					if (char.playSingAnimation(animToPlay, note.isSustainNote))
@@ -6610,10 +6547,10 @@ class PlayState extends ScriptedState
 			if (guitarHeroSustains && note.isSustainNote) gainHealth = false;
 			if (gainHealth) health += note.hitHealth * healthGain;
 
-		} else { //Notes that count as a miss if you hit them (Hurt notes for example)
+		} else { //Notes that count as a miss if you hit them (Mine Notes for example)
 			if (note.shouldMissAnim()) {
 				switch (note.noteType) {
-					case 'Hurt Note':
+					case 'Mine Note':
 						if (char != null && char.hasAnimation('hurt')) {
 							char.playAnim('hurt', true);
 							char.specialAnim = true;
@@ -6790,7 +6727,7 @@ class PlayState extends ScriptedState
 		FlxG.animationTimeScale = 1;
 
 		Note.globalRgbShaders = [];
-		backend.NoteTypesConfig.clearNoteTypesData();
+		NoteTypesConfig.clearNoteTypesData();
 
 		NoteSplash.configs.clear();
 		instance = null;

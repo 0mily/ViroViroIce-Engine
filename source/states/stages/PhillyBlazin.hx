@@ -8,7 +8,7 @@ import flixel.addons.display.FlxTiledSprite;
 
 import substates.GameOverSubstate;
 import states.stages.objects.*;
-import objects.Note;
+import objects.noteShit.Note;
 import objects.VVIESpriteHandler;
 
 class PhillyBlazin extends BaseStage

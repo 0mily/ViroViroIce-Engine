@@ -1,6 +1,6 @@
 @echo off
 title Setup - Haxe Dependencies
-color 0A
+color 03
 cd ..
 cls
 
@@ -22,7 +22,6 @@ haxelib install flixel-addons
 haxelib install flixel-tools
 haxelib install tjson
 haxelib install hxdiscord_rpc
-haxelib install funkin-modchart
 haxelib install flixel-animate
 haxelib install moonchart
 haxelib install nape-haxe4

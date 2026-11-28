@@ -20,6 +20,14 @@ local MILYMC_NOTE_SUSTAIN_PIXELS = 9
 local MILYMC_NOTE_MULT_ALPHA = 10
 local MILYMC_NOTE_IS_SUSTAIN_END = 11
 
+local function getColumnCount()
+	return math.max(1, math.floor(tonumber(totalColumns) or 4))
+end
+
+local function getRuntimeLaneCount()
+	return getColumnCount() * 2
+end
+
 local function normalizeModName(name)
     return name == nil and '' or tostring(name)
 end
@@ -37,7 +45,7 @@ local function normalizeTarget(target)
 
     if type(target) == 'table' then return target end
     if type(target) == 'number' then
-        return clamp(math.floor(target), 0, 7)
+        return clamp(math.floor(target), 0, getRuntimeLaneCount() - 1)
     end
     if type(target) ~= 'string' then return ALL_STRUMS end
 
@@ -51,7 +59,7 @@ local function normalizeTarget(target)
     if name == 'all' or name == 'both' then return ALL_STRUMS end
 
     local lane = tonumber(name)
-    if lane ~= nil then return clamp(math.floor(lane), 0, 7) end
+    if lane ~= nil then return clamp(math.floor(lane), 0, getRuntimeLaneCount() - 1) end
     error('Invalid MilyMC target "' .. tostring(target) .. '".')
 end
 
@@ -70,11 +78,12 @@ local function eachTargetLane(target, callback)
         return
     end
 
-    local first, last = 0, 7
+    local columns = math.max(1, math.floor(tonumber(totalColumns) or 4))
+    local first, last = 0, getRuntimeLaneCount() - 1
     if target == DAD_STRUM then
-        first, last = 0, 3
+        first, last = 0, columns - 1
     elseif target == BF_STRUM then
-        first, last = 4, 7
+        first, last = columns, (columns * 2) - 1
     elseif type(target) == 'number' then
         first, last = target, target
     end
@@ -117,7 +126,7 @@ end
 local function getMod(name, isPlayer, strumID)
     name = normalizeModName(name)
     local lane = strumID
-    if lane == nil then lane = isPlayer and 4 or 0 end
+    if lane == nil then lane = isPlayer and getColumnCount() or 0 end
     local values = mods[name]
     if values ~= nil and values[lane] ~= nil then return values[lane] end
     return getModDefaultValue(name)
@@ -126,7 +135,7 @@ end
 local function getModDef(name, isPlayer, defaultValue, strumID)
     local values = mods[normalizeModName(name)]
     local lane = strumID
-    if lane == nil then lane = isPlayer and 4 or 0 end
+    if lane == nil then lane = isPlayer and getColumnCount() or 0 end
     if values ~= nil and values[lane] ~= nil then return values[lane] end
     return defaultValue
 end
@@ -134,7 +143,7 @@ end
 local function getTargetCurrentMod(name, target)
     local lanes = targetLanes(target)
     if #lanes < 1 then return getModDefaultValue(name) end
-    return getMod(name, lanes[1] > 3, lanes[1])
+    return getMod(name, lanes[1] >= getColumnCount(), lanes[1])
 end
 
 local function valueDiffers(value, defaultValue)
@@ -160,7 +169,7 @@ end
 
 function _milyMCGetActiveLaneMask()
     local mask = {any = false}
-    for lane = 0, 7 do
+    for lane = 0, getRuntimeLaneCount() - 1 do
         mask[lane] = laneHasActiveMath(lane)
         if mask[lane] then mask.any = true end
     end

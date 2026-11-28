@@ -1,8 +1,11 @@
 package options;
 
-import objects.Note;
-import objects.StrumNote;
-import objects.NoteSplash;
+import objects.noteShit.Note;
+import objects.noteShit.misc.StrumNote;
+import objects.noteShit.misc.NoteSplash;
+import objects.noteShit.notes.NoteLaneConfig;
+import objects.noteShit.notes.NoteSkinData;
+import objects.noteShit.sustains.SustainSplash;
 import objects.Alphabet;
 
 class VisualsSettingsSubState extends BaseOptionsMenu
@@ -10,6 +13,7 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 	var noteOptionID:Int = -1;
 	var notes:FlxTypedGroup<StrumNote>;
 	var splashes:FlxTypedGroup<NoteSplash>;
+	var holdSplashes:FlxTypedGroup<SustainSplash>;
 	var noteY:Float = 90;
 	public function new() {
 		super(Language.getPhrase('visuals_menu', 'Visual Settings'), 'Visual Settings Menu');
@@ -17,9 +21,10 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		// for note skins and splash skins
 		notes = new FlxTypedGroup<StrumNote>();
 		splashes = new FlxTypedGroup<NoteSplash>();
+		holdSplashes = new FlxTypedGroup<SustainSplash>();
 		for (i in 0...Note.colArray.length)
 		{
-			var note:StrumNote = new StrumNote(370 + (560 / Note.colArray.length) * i, -200, i, 0);
+			var note:StrumNote = new StrumNote(370 + (560 / Note.colArray.length) * i, -200, i, 0, NoteLaneConfig.colorIndex(i, NoteLaneConfig.DEFAULT_COUNT), NoteLaneConfig.DEFAULT_COUNT);
 			changeNoteSkin(note);
 			notes.add(note);
 			
@@ -29,10 +34,23 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 			splash.ID = i;
 			splash.kill();
 			splashes.add(splash);
+
+			var holdSplash:SustainSplash = new SustainSplash();
+			holdSplash.strumNote = note;
+			holdSplash.kill();
+			holdSplashes.add(holdSplash);
 		}
 
 		// options
-		var noteSkins:Array<String> = Mods.mergeAllTextsNamed('images/noteskins/notes/list.txt');
+		var option:Option = new Option('Quantized Notes',
+			'Colors notes by their rhythmic subdivision instead of their direction.',
+			'quantNotes',
+			BOOL,
+			null,
+			'quant_notes');
+		addOption(option);
+
+		var noteSkins:Array<String> = Mods.mergeAllTextsNamed('images/${NoteSkinData.NOTES_PATH}/list.txt');
 		for (skin in Mods.mergeAllTextsNamed('images/noteSkins/list.txt'))
 			if (!noteSkins.contains(skin))
 				noteSkins.push(skin);
@@ -52,16 +70,8 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 			option.onChange = onChangeNoteSkin;
 			noteOptionID = optionsArray.length - 1;
 		}
-
-		var option:Option = new Option('Quantized Notes',
-			'Colors notes by their rhythmic subdivision instead of their direction.',
-			'quantNotes',
-			BOOL,
-			null,
-			'quant_notes');
-		addOption(option);
 		
-		var noteSplashes:Array<String> = Mods.mergeAllTextsNamed('images/noteskins/splashes/list.txt');
+		var noteSplashes:Array<String> = Mods.mergeAllTextsNamed('images/${NoteSkinData.SPLASHES_PATH}/list.txt');
 		for (splash in Mods.mergeAllTextsNamed('images/noteSplashes/list.txt'))
 			if (!noteSplashes.contains(splash))
 				noteSplashes.push(splash);
@@ -78,6 +88,22 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 				noteSplashes);
 			addOption(option);
 			option.onChange = onChangeSplashSkin;
+		}
+
+		var holdSplashSkins:Array<String> = Mods.mergeAllTextsNamed('images/${NoteSkinData.HOLD_SPLASHES_PATH}/list.txt');
+		if(holdSplashSkins.length > 0)
+		{
+			if(!holdSplashSkins.contains(ClientPrefs.data.holdSkin))
+				ClientPrefs.data.holdSkin = ClientPrefs.defaultData.holdSkin; //Reset to default if saved holdskin couldnt be found
+
+			holdSplashSkins.insert(0, ClientPrefs.defaultData.holdSkin); //Default skin always comes first
+			var option:Option = new Option('Hold Splashes:',
+				"Select your preferred Hold Splashes variation.",
+				'holdSkin',
+				STRING,
+				holdSplashSkins);
+			addOption(option);
+			option.onChange = onChangeHoldSplashSkin;
 		}
 
 		var option:Option = new Option('Note Splash Opacity',
@@ -198,6 +224,7 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		
 		add(notes);
 		add(splashes);
+		add(holdSplashes);
 	}
 
 	var notesShown:Bool = false;
@@ -207,7 +234,7 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		
 		switch(curOption.variable)
 		{
-			case 'noteSkin', 'splashSkin', 'splashAlpha', 'opaqueSustains':
+			case 'noteSkin', 'splashSkin', 'splashAlpha', 'opaqueSustains', 'holdSkin', 'holdSplashAlpha':
 				if(!notesShown)
 				{
 					for (note in notes.members)
@@ -217,9 +244,13 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 					}
 				}
 				notesShown = true;
+				if(curOption.variable != 'holdSkin' && curOption.variable != 'holdSplashAlpha')
+					stopHoldSplashes();
 				if(curOption.variable.startsWith('splash') && Math.abs(notes.members[0].y - noteY) < 25) playNoteSplashes();
+				if(curOption.variable == 'holdSkin' || curOption.variable == 'holdSplashAlpha') playHoldSplashes();
 
 			default:
+				stopHoldSplashes();
 				if(notesShown) 
 				{
 					for (note in notes.members)
@@ -275,6 +306,24 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		playNoteSplashes();
 	}
 
+	function onChangeHoldSplashSkin(?_, ?_)
+	{
+		playHoldSplashes();
+	}
+
+	function playHoldSplashes(?_, ?_)
+	{
+		var skin:String = '${NoteSkinData.HOLD_SPLASHES_PATH}/${ClientPrefs.data.holdSkin}';
+		for (splash in holdSplashes)
+			splash.playPreview(splash.strumNote, skin);
+	}
+
+	function stopHoldSplashes():Void
+	{
+		for (splash in holdSplashes)
+			splash.stopPreview();
+	}
+
 	function playNoteSplashes(?_, ?_)
 	{
 		var rand:Int = 0;
@@ -290,7 +339,7 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 		{
 			splash.revive();
 
-			splash.spawnSplashNote(0, 0, splash.ID, null, false);
+			splash.spawnSplashNote(0, 0, splash.ID, null, false, NoteLaneConfig.DEFAULT_COUNT);
 			if (splash.maxAnims > 1)
 				splash.noteData = splash.noteData % Note.colArray.length + (rand * Note.colArray.length);
 
@@ -327,6 +376,7 @@ class VisualsSettingsSubState extends BaseOptionsMenu
 	{
 		if(changedMusic && !OptionsState.onPlayState) FlxG.sound.playMusic(Paths.menuMusic('mainMenu'), 1, true);
 		Note.globalRgbShaders = [];
+		stopHoldSplashes();
 		super.destroy();
 	}
 

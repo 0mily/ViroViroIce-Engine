@@ -30,7 +30,10 @@ class Bar extends FlxSpriteGroup
 		
 		this.valueFunction = valueFunction;
 		setBounds(boundX, boundY);
-		
+
+		if (image == 'healthBar' || image == 'timeBar')
+			image = 'game/ui/' + image; // i mean, it """works""" right?
+
 		bg = new FlxSprite().loadGraphic(Paths.image(image));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		barWidth = Std.int(bg.width - 6);

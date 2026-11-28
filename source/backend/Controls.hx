@@ -21,6 +21,8 @@ private enum abstract InputMode(Int) {
 */
 class Controls
 {
+	/** Prevent gameplay and parent states from receiving the key used to rebind a control */
+	public static var inputSuppressed:Bool = false;
 	//Keeping same use cases on stuff for it to be easier to understand/use
 	//I'd have removed it but this makes it a lot less annoying to use in my opinion
 
@@ -102,6 +104,7 @@ class Controls
 	#if mobile public var mobileBinds:Map<String, Array<TouchInputID>>; #end
 	public function justPressed(key:String)
 	{
+		if (inputSuppressed) return false;
 		var result:Bool = (FlxG.keys.anyJustPressed(keyboardBinds[key]) == true);
 		if(result) controllerMode = false;
 
@@ -113,6 +116,7 @@ class Controls
 
 	public function pressed(key:String)
 	{
+		if (inputSuppressed) return false;
 		var result:Bool = (FlxG.keys.anyPressed(keyboardBinds[key]) == true);
 		if(result) controllerMode = false; 
 
@@ -121,6 +125,7 @@ class Controls
 
 	public function justReleased(key:String)
 	{
+		if (inputSuppressed) return false;
 		var result:Bool = (FlxG.keys.anyJustReleased(keyboardBinds[key]) == true);
 		if(result) controllerMode = false;
 

@@ -5,7 +5,7 @@ import flixel.FlxObject;
 import flixel.FlxSubState;
 import flixel.group.FlxGroup;
 
-import objects.Note;
+import objects.noteShit.Note;
 import objects.Character;
 
 enum Countdown

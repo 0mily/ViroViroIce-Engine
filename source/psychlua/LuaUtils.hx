@@ -569,10 +569,10 @@ class LuaUtils
 				fields.push(field);
 		}
 
-		if (Std.isOfType(target, objects.NoteRuntimeLane)
-			|| Std.isOfType(target, objects.NoteRuntimeLane.NoteRuntimeCollection)
+		if (Std.isOfType(target, objects.noteShit.notes.NoteRuntimeLane)
+			|| Std.isOfType(target, objects.noteShit.notes.NoteRuntimeLane.NoteRuntimeCollection)
 			|| (PlayState.instance != null && PlayState.instance.getRuntimeLaneCollection(target) != null))
-			objects.NoteRuntimeLane.NoteRuntimeTween.cancelTweensOf(target, fields);
+			objects.noteShit.notes.NoteRuntimeLane.NoteRuntimeTween.cancelTweensOf(target, fields);
 		else if(fields.length > 0)
 			FlxTween.cancelTweensOf(target, fields);
 		else

@@ -259,8 +259,9 @@ local function getRotateValue(prefix, axis, isPlayer, strumID, col)
 end
 
 local function calculateNoteState(objID, strumE, strumID, songPos, beat, distanceOverride, includeCustom, includeProjection, noteInfo, beatWaveAnchor)
-    local isPlayer = (strumID > 3)
-    local col = strumID % 4
+    local laneCount = math.max(1, math.floor(tonumber(totalColumns) or 4))
+    local isPlayer = (strumID >= laneCount)
+    local col = strumID % laneCount
     local def = defaultStrums[strumID]
     if not def then return nil end
 
@@ -607,7 +608,7 @@ function updateNoteMath(objID, strumE, strumID, songPos, beat, noteInfo)
     end
 
     if not strumE and not state.isSustainNote then
-        local isPlayer = (strumID > 3)
+        local isPlayer = (strumID >= math.max(1, math.floor(tonumber(totalColumns) or 4)))
         local receptorScrollVal = clamp(getMod('receptorScroll', isPlayer, strumID), 0, 1)
         if receptorScrollVal ~= 0 then
             local drunkPressure = math.abs(getMod('drunk', isPlayer, strumID))
@@ -639,7 +640,7 @@ function updateNoteMath(objID, strumE, strumID, songPos, beat, noteInfo)
         local noteSpeed = getNoteSpeed(group, objID, noteInfo)
         sustainPixels = math.abs(0.45 * sustainLength * noteSpeed)
     end
-    local isPlayer = (strumID > 3)
+    local isPlayer = (strumID >= math.max(1, math.floor(tonumber(totalColumns) or 4)))
     local receptorScrollVal = clamp(getMod('receptorScroll', isPlayer, strumID), 0, 1)
     local segmentAngle = state.angle
     local segmentLength = sustainPixels

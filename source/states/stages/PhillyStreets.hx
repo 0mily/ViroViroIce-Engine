@@ -10,7 +10,7 @@ import flixel.graphics.frames.FlxAtlasFrames;
 import substates.GameOverSubstate;
 import states.stages.objects.*;
 
-import objects.Note;
+import objects.noteShit.Note;
 import objects.VVIESpriteHandler;
 
 import cutscenes.CutsceneHandler;

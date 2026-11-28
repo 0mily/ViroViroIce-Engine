@@ -1,6 +1,7 @@
 package options;
 
 import backend.InputFormatter;
+import backend.Controls;
 import objects.AttachedSprite;
 
 import flixel.input.keyboard.FlxKey;
@@ -13,13 +14,9 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 	var curAlt:Bool = false;
 
 	//Show on gamepad - Display name - Save file key - Rebind display name
-	var options:Array<Dynamic> = [
-		[true, 'NOTES'],
-		[true, 'Left', 'note_left', 'Note Left'],
-		[true, 'Down', 'note_down', 'Note Down'],
-		[true, 'Up', 'note_up', 'Note Up'],
-		[true, 'Right', 'note_right', 'Note Right'],
-		[true],
+	var options:Array<Dynamic> = [];
+	var selectedLayout:Int = 4;
+	var baseOptions:Array<Array<Dynamic>> = [
 		[true, 'UI'],
 		[true, 'Left', 'ui_left', 'UI Left'],
 		[true, 'Down', 'ui_down', 'UI Down'],
@@ -38,7 +35,8 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 		[false],
 		[false, 'DEBUG'],
 		[false, 'Key 1', 'debug_1', 'Debug Key #1'],
-		[false, 'Key 2', 'debug_2', 'Debug Key #2']
+		[false, 'Key 2', 'debug_2', 'Debug Key #2'],
+		[false, 'Screenshot', 'screenshot', 'Screenshot']
 	];
 	var curOptions:Array<Int>;
 	var curOptionsValid:Array<Int>;
@@ -49,6 +47,8 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 	var grpBlacks:FlxTypedGroup<AttachedSprite>;
 	var grpOptions:FlxTypedGroup<Alphabet>;
 	var grpBinds:FlxTypedGroup<Alphabet>;
+	var modeTabs:FlxTypedGroup<Alphabet>;
+	var layoutTabs:FlxTypedGroup<Alphabet>;
 	var selectSpr:AttachedSprite;
 
 	var gamepadColor:FlxColor = 0xfffd7194;
@@ -63,9 +63,7 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 		
 		rpcDetails = 'Controls Menu';
 		
-		options.push([true]);
-		options.push([true]);
-		options.push([true, defaultKey]);
+		baseOptions.push([true, defaultKey]);
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.color = keyboardColor;
@@ -86,6 +84,10 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 		add(selectSpr);
 		grpBinds = new FlxTypedGroup<Alphabet>();
 		add(grpBinds);
+		modeTabs = new FlxTypedGroup<Alphabet>();
+		add(modeTabs);
+		layoutTabs = new FlxTypedGroup<Alphabet>();
+		add(layoutTabs);
 
 		controllerSpr = new FlxSprite(50, 40).loadGraphic(Paths.image('controllertype'), true, 82, 60);
 		controllerSpr.antialiasing = ClientPrefs.data.antialiasing;
@@ -97,13 +99,73 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 		text.alignment = CENTERED;
 		text.setScale(0.4);
 		add(text);
+		createTabs();
 
 		createTexts();
+	}
+
+	function buildOptions():Void
+	{
+		options = [[true, 'NOTES']];
+		for (lane in 0...selectedLayout)
+		{
+			var style:String = objects.noteShit.notes.NoteLaneConfig.NamyForLane(lane, selectedLayout);
+			var action:String = objects.noteShit.notes.NoteLaneConfig.inputActionForLane(lane, selectedLayout);
+			options.push([true, '${lane + 1} - $style', action, '${selectedLayout}K $style']);
+		}
+		options.push([true]);
+		for (option in baseOptions)
+			options.push(option);
+	}
+
+	function createTabs():Void
+	{
+		for (i in 0...2)
+		{
+			var label:String = i == 0 ? 'Keyboard' : 'Gamepad';
+			var tab:Alphabet = new Alphabet(0, 112, label, false);
+			tab.alignment = CENTERED;
+			tab.screenCenter(X);
+			tab.x += i == 0 ? -120 : 120;
+			tab.ID = i;
+			tab.setScale(0.6);
+			modeTabs.add(tab);
+		}
+		for (i in 1...10)
+		{
+			var tab:Alphabet = new Alphabet(0, 190, '${i}K', false);
+			tab.alignment = CENTERED;
+			tab.x = 115 + (i - 1) * 130;
+			tab.ID = i;
+			tab.setScale(0.52);
+			layoutTabs.add(tab);
+		}
+		updateTabs();
+	}
+
+	function updateTabs():Void
+	{
+		for (tab in modeTabs)
+			tab.alpha = ((tab.ID == 0) == onKeyboardMode) ? 1 : 0.55;
+		for (tab in layoutTabs)
+			tab.alpha = tab.ID == selectedLayout ? 1 : 0.55;
+	}
+
+	function changeLayout(count:Int):Void
+	{
+		count = objects.noteShit.notes.NoteLaneConfig.normalizeLaneCount(count);
+		if (count == selectedLayout) return;
+		selectedLayout = count;
+		curSelected = 0;
+		curAlt = false;
+		createTexts();
+		updateTabs();
 	}
 
 	var lastID:Int = 0;
 	function createTexts()
 	{
+		buildOptions();
 		curOptions = [];
 		curOptionsValid = [];
 		grpDisplay.forEachAlive(function(text:Alphabet) text.destroy());
@@ -162,6 +224,7 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 			}
 		}
 		updateText();
+		updateTabs();
 	}
 
 	function addCenteredText(text:Alphabet, option:Array<Dynamic>, id:Int)
@@ -173,21 +236,16 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 	}
 	function addKeyText(text:Alphabet, option:Array<Dynamic>, id:Int)
 	{
-		var keys:Null<Array<FlxKey>> = ClientPrefs.keyBinds.get(option[2]);
-		if(keys == null && onKeyboardMode)
-			keys = ClientPrefs.defaultKeys.get(option[2]).copy();
-
-		var gmpds:Null<Array<FlxGamepadInputID>> = ClientPrefs.gamepadBinds.get(option[2]);
-		if(gmpds == null && !onKeyboardMode)
-			gmpds = ClientPrefs.defaultButtons.get(option[2]).copy();
+		var keys:Array<FlxKey> = slotsKeyboard(option[2]);
+		var gmpds:Array<FlxGamepadInputID> = slotsGamepad(option[2]);
 
 		for (n in 0 ... 2)
 		{
 			var key:String = null;
 			if(onKeyboardMode)
-				key = InputFormatter.getKeyName(keys[n] ?? NONE);
+				key = InputFormatter.getKeyName(keys[n]);
 			else
-				key = InputFormatter.getGamepadName(gmpds[n] ?? NONE);
+				key = InputFormatter.getGamepadName(gmpds[n]);
 
 			var attach:Alphabet = new Alphabet(400 + n * 420, 265, key, false);
 			attach.isMenuItem = true;
@@ -213,6 +271,25 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 			black.xAdd = -15;
 			grpBlacks.add(black);
 		}
+	}
+	
+	// copies the work of 2 slots to show / edit on screen
+	function slotsKeyboard(action:String):Array<FlxKey>
+	{
+		var saved:Array<FlxKey> = ClientPrefs.keyBinds.get(action);
+		return [
+			saved != null && saved.length > 0 ? saved[0] : FlxKey.NONE,
+			saved != null && saved.length > 1 ? saved[1] : FlxKey.NONE
+		];
+	}
+
+	function slotsGamepad(action:String):Array<FlxGamepadInputID>
+	{
+		var saved:Array<FlxGamepadInputID> = ClientPrefs.gamepadBinds.get(action);
+		return [
+			saved != null && saved.length > 0 ? saved[0] : FlxGamepadInputID.NONE,
+			saved != null && saved.length > 1 ? saved[1] : FlxGamepadInputID.NONE
+		];
 	}
 
 	function playstationCheck(alpha:Alphabet)
@@ -244,6 +321,8 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 	}
 
 	var binding:Bool = false;
+	var waitingForBindRelease:Bool = false;
+	var bindReleaseDelay:Int = 0;
 	var holdingEsc:Float = 0;
 	var bindingBlack:FlxSprite;
 	var bindingText:Alphabet;
@@ -252,6 +331,20 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 	var timeForMoving:Float = 0.1;
 	override function update(elapsed:Float)
 	{
+		if (waitingForBindRelease)
+		{
+			if (bindReleaseDelay > 0)
+				bindReleaseDelay--;
+			else if (FlxG.keys.firstPressed() < 0 && !FlxG.gamepads.anyPressed(ANY))
+			{
+				waitingForBindRelease = false;
+				Controls.inputSuppressed = false;
+				ClientPrefs.reloadVolumeKeys();
+			}
+			super.update(elapsed);
+			return;
+		}
+
 		if(timeForMoving > 0) //Fix controller bug
 		{
 			timeForMoving = Math.max(0, timeForMoving - elapsed);
@@ -261,6 +354,24 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 
 		if(!binding)
 		{
+			if (FlxG.mouse.justPressed)
+			{
+				for (tab in modeTabs)
+					if (FlxG.mouse.overlaps(tab) && ((tab.ID == 0) != onKeyboardMode)) swapMode();
+				for (tab in layoutTabs)
+					if (FlxG.mouse.overlaps(tab)) changeLayout(tab.ID);
+			}
+			if (FlxG.keys.justPressed.ONE) changeLayout(1);
+			else if (FlxG.keys.justPressed.TWO) changeLayout(2);
+			else if (FlxG.keys.justPressed.THREE) changeLayout(3);
+			else if (FlxG.keys.justPressed.FOUR) changeLayout(4);
+			else if (FlxG.keys.justPressed.FIVE) changeLayout(5);
+			else if (FlxG.keys.justPressed.SIX) changeLayout(6);
+			else if (FlxG.keys.justPressed.SEVEN) changeLayout(7);
+			else if (FlxG.keys.justPressed.EIGHT) changeLayout(8);
+			else if (FlxG.keys.justPressed.NINE) changeLayout(9);
+			if (FlxG.gamepads.anyJustPressed(LEFT_TRIGGER)) changeLayout(FlxMath.wrap(selectedLayout - 1, 1, objects.noteShit.notes.NoteLaneConfig.MAX_COUNT));
+			if (FlxG.gamepads.anyJustPressed(RIGHT_TRIGGER)) changeLayout(FlxMath.wrap(selectedLayout + 1, 1, objects.noteShit.notes.NoteLaneConfig.MAX_COUNT));
 			if(FlxG.keys.justPressed.ESCAPE || FlxG.gamepads.anyJustPressed(B))
 			{
 				close();
@@ -295,6 +406,7 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 
 					binding = true;
 					holdingEsc = 0;
+					Controls.inputSuppressed = true;
 					ClientPrefs.toggleVolumeKeys(false);
 					FlxG.sound.play(Paths.uiSound('scrollMenu'));
 				}
@@ -329,11 +441,20 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 				holdingEsc += elapsed;
 				if(holdingEsc > 0.5)
 				{
+					var bindAction:String = curOption[2];
 					if (onKeyboardMode)
-						ClientPrefs.keyBinds.get(curOption[2])[altNum] = NONE;
+					{
+						var slotKeys:Array<FlxKey> = slotsKeyboard(bindAction);
+						slotKeys[altNum] = FlxKey.NONE;
+						ClientPrefs.keyBinds.set(bindAction, slotKeys);
+					}
 					else
-						ClientPrefs.gamepadBinds.get(curOption[2])[altNum] = NONE;
-					ClientPrefs.clearInvalidKeys(curOption[2]);
+					{
+						var slotButtons:Array<FlxGamepadInputID> = slotsGamepad(bindAction);
+						slotButtons[altNum] = FlxGamepadInputID.NONE;
+						ClientPrefs.gamepadBinds.set(bindAction, slotButtons);
+					}
+					ClientPrefs.clearInvalidKeys(bindAction); // fuck none
 					updateBind(Math.floor(curSelected * 2) + altNum, onKeyboardMode ? InputFormatter.getKeyName(NONE) : InputFormatter.getGamepadName(NONE));
 					FlxG.sound.play(Paths.uiSound('cancelMenu'));
 					closeBinding();
@@ -343,8 +464,8 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 			{
 				holdingEsc = 0;
 				var changed:Bool = false;
-				var curKeys:Array<FlxKey> = ClientPrefs.keyBinds.get(curOption[2]);
-				var curButtons:Array<FlxGamepadInputID> = ClientPrefs.gamepadBinds.get(curOption[2]);
+				var curKeys:Array<FlxKey> = slotsKeyboard(curOption[2]);
+				var curButtons:Array<FlxGamepadInputID> = slotsGamepad(curOption[2]);
 
 				if(onKeyboardMode)
 				{
@@ -413,19 +534,21 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 					}
 
 					var option:String = options[curOptions[curSelected]][2];
-					ClientPrefs.clearInvalidKeys(option);
+					if (onKeyboardMode) ClientPrefs.keyBinds.set(option, curKeys);
+					else ClientPrefs.gamepadBinds.set(option, curButtons);
+					ClientPrefs.clearInvalidKeys(option); // fuck none
 					for (n in 0...2)
 					{
 						var key:String = null;
 						if(onKeyboardMode)
 						{
-							var savKey:Null<Array<FlxKey>> = ClientPrefs.keyBinds.get(option);
-							key = InputFormatter.getKeyName(savKey[n] ?? NONE);
+							var savKey:Array<FlxKey> = slotsKeyboard(option);
+							key = InputFormatter.getKeyName(savKey[n]);
 						}
 						else
 						{
-							var savKey:Null<Array<FlxGamepadInputID>> = ClientPrefs.gamepadBinds.get(option);
-							key = InputFormatter.getGamepadName(savKey[n] ?? NONE);
+							var savKey:Array<FlxGamepadInputID> = slotsGamepad(option);
+							key = InputFormatter.getGamepadName(savKey[n]);
 						}
 						updateBind(Math.floor(curSelected * 2) + n, key);
 					}
@@ -440,6 +563,8 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 	function closeBinding()
 	{
 		binding = false;
+		waitingForBindRelease = true;
+		bindReleaseDelay = 2;
 		bindingBlack.destroy();
 		remove(bindingBlack);
 
@@ -448,7 +573,16 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 
 		bindingText2.destroy();
 		remove(bindingText2);
-		ClientPrefs.reloadVolumeKeys();
+	}
+
+	override function destroy():Void
+	{
+		if (Controls.inputSuppressed)
+		{
+			Controls.inputSuppressed = false;
+			ClientPrefs.reloadVolumeKeys();
+		}
+		super.destroy();
 	}
 
 	function updateText(?change:Int = 0)
@@ -490,6 +624,7 @@ class ControlsSubState extends MusicBeatSubstate { // TODO: scriptable?
 		curAlt = false;
 		controllerSpr.animation.play(onKeyboardMode ? 'keyboard' : 'gamepad');
 		createTexts();
+		updateTabs();
 	}
 
 	function updateAlt(?doSwap:Bool = false)

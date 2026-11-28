@@ -5,8 +5,9 @@ import flixel.input.keyboard.FlxKey;
 import flixel.input.gamepad.FlxGamepadInputID;
 import lime.system.Clipboard;
 import flixel.util.FlxGradient;
-import objects.StrumNote;
-import objects.Note;
+import objects.noteShit.misc.StrumNote;
+import objects.noteShit.Note;
+import objects.noteShit.notes.NoteLaneConfig;
 
 import shaders.RGBPalette;
 import shaders.RGBPalette.RGBShaderReference;
@@ -72,6 +73,8 @@ class NotesColorSubState extends ScriptedSubState
 
 		myNotes = new FlxTypedGroup<StrumNote>();
 		add(myNotes);
+		laneLabels = new FlxTypedGroup<FlxText>();
+		add(laneLabels);
 
 		var bg:FlxSprite = new FlxSprite(720).makeGraphic(FlxG.width - 720, FlxG.height, FlxColor.BLACK);
 		bg.alpha = 0.25;
@@ -571,6 +574,7 @@ class NotesColorSubState extends ScriptedSubState
 	var skinNote:FlxSprite;
 	var modeNotes:FlxTypedGroup<FlxSprite>;
 	var myNotes:FlxTypedGroup<StrumNote>;
+	var laneLabels:FlxTypedGroup<FlxText>;
 	var bigNote:Note;
 	public function spawnNotes()
 	{
@@ -587,6 +591,11 @@ class NotesColorSubState extends ScriptedSubState
 			note.destroy();
 		});
 		modeNotes.clear();
+		laneLabels.forEachAlive(function(label:FlxText) {
+			label.kill();
+			label.destroy();
+		});
+		laneLabels.clear();
 		myNotes.clear();
 
 		if(skinNote != null)
@@ -626,16 +635,25 @@ class NotesColorSubState extends ScriptedSubState
 		}
 
 		Note.globalRgbShaders = [];
+		var spacing:Float = 440 / dataArray.length;
+		var previewSize:Float = Math.min(78, spacing - 5);
 		for (i in 0...dataArray.length)
 		{
-			Note.initializeGlobalRGBShader(i);
-			var newNote:StrumNote = new StrumNote(150 + (480 / dataArray.length * i), 200, i, 0);
-			var ratio:Float = Math.min(102 / newNote.frameWidth, 102 / newNote.frameHeight);
+			Note.initializeGlobalRGBShader(i, i);
+			var centerX:Float = 160 + spacing * (i + 0.5);
+			var newNote:StrumNote = new StrumNote(centerX, 200, i, 0, i, NoteLaneConfig.MAX_COUNT);
+			var ratio:Float = Math.min(previewSize / newNote.frameWidth, previewSize / newNote.frameHeight);
 			newNote.scale.set(ratio, ratio);
 			newNote.useRGBShader = true;
 			newNote.updateHitbox();
+			newNote.x = centerX - newNote.width * 0.5;
 			newNote.ID = i;
 			myNotes.add(newNote);
+
+			var label:FlxText = new FlxText(centerX - spacing * 0.5, 292, spacing, NoteLaneConfig.NOTES_SHIT[i], 11);
+			label.setFormat(Paths.font('vcr.ttf'), 11, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+			label.borderSize = 1;
+			laneLabels.add(label);
 		}
 
 		bigNote = new Note(0, 0, false, true);
@@ -644,10 +662,11 @@ class NotesColorSubState extends ScriptedSubState
 		bigNote.updateHitbox();
 		bigNote.rgbShader.parent = Note.globalRgbShaders[curSelectedNote];
 		bigNote.shader = Note.globalRgbShaders[curSelectedNote].shader;
-		for (i in 0...Note.colArray.length)
+		for (i in 0...NoteLaneConfig.NOTES_SHIT.length)
 		{
-			if(!onPixel) bigNote.animation.addByPrefix('note$i', Note.colArray[i] + '0', 24, true);
-			else bigNote.animation.add('note$i', [i + 4], 24, true);
+			var animationIndex:Int = NoteLaneConfig.animationIndex(i, NoteLaneConfig.MAX_COUNT);
+			if(!onPixel) bigNote.animation.addByPrefix('note$i', Note.colArray[animationIndex] + '0', 24, true);
+			else bigNote.animation.add('note$i', [animationIndex + 4], 24, true);
 		}
 		insert(members.indexOf(myNotes) + 1, bigNote);
 		_storedColor = getShaderColor();
@@ -667,6 +686,7 @@ class NotesColorSubState extends ScriptedSubState
 			if(instant) note.animation.curAnim.finish();
 		}
 		bigNote.animation.play('note$curSelectedNote', true);
+		bigNote.angle = NoteLaneConfig.rotationForLane(curSelectedNote, NoteLaneConfig.MAX_COUNT);
 		bigNote.centerOffsets();
 		updateColors();
 	}

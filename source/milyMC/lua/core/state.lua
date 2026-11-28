@@ -63,7 +63,8 @@ end
 
 function onCreatePost()
     refreshViewport()
-    for i = 0, 7 do
+    local runtimeLaneCount = math.max(1, math.floor(tonumber(totalColumns) or 4)) * 2
+    for i = 0, runtimeLaneCount - 1 do
         defaultStrums[i] = {
             x = getPropertyFromGroup('strumLineNotes', i, 'x'),
             y = getPropertyFromGroup('strumLineNotes', i, 'y'),

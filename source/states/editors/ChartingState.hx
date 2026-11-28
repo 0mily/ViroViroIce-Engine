@@ -40,9 +40,9 @@ import backend.lists.ListLoader.ListKind;
 
 import objects.Character;
 import objects.HealthIcon;
-import objects.Note;
-import objects.QuantNotes;
-import objects.StrumNote;
+import objects.noteShit.Note;
+import objects.noteShit.misc.QuantNotes;
+import objects.noteShit.misc.StrumNote;
 
 using DateTools;
 
@@ -93,6 +93,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 	public static var GRID_COLUMNS_PER_PLAYER = 4;
 	public static var GRID_PLAYERS = 2;
 	public static var GRID_SIZE = 40;
+	public static var GRID_CW = 40; // means Column Width btw
 	static inline final GRID_RIGHT_MARGIN:Float = 110;
 	static inline final LEFT_PANEL_X:Float = 35;
 	static inline final LEFT_PANEL_TOP:Float = 88;
@@ -328,18 +329,18 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 		preCreate();
 		createGrids();
 
-		waveformSprite = new FlxSprite(gridBg.x + (SHOW_EVENT_COLUMN ? GRID_SIZE : 0), 0).makeGraphic(1, 1, 0x00FFFFFF);
+		waveformSprite = new FlxSprite(gridBg.x + (SHOW_EVENT_COLUMN ? GRID_CW : 0), 0).makeGraphic(1, 1, 0x00FFFFFF);
 		waveformSprite.scrollFactor.x = 0;
 		waveformSprite.visible = false;
 		add(waveformSprite);
 
 		dummyArrow = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
-		dummyArrow.setGraphicSize(GRID_SIZE, GRID_SIZE);
+		dummyArrow.setGraphicSize(GRID_CW, GRID_SIZE);
 		dummyArrow.updateHitbox();
 		dummyArrow.scrollFactor.x = 0;
 		add(dummyArrow);
 
-		vortexIndicator = new FlxSprite(gridBg.x - GRID_SIZE, (FlxG.height - GRID_SIZE)/2).loadGraphic(Paths.image('editors/vortex_indicator'));
+		vortexIndicator = new FlxSprite(gridBg.x - GRID_CW, (FlxG.height - GRID_SIZE)/2).loadGraphic(Paths.image('editors/vortex_indicator'));
 		vortexIndicator.antialiasing = ClientPrefs.data.antialiasing;
 		vortexIndicator.setGraphicSize(GRID_SIZE);
 		vortexIndicator.updateHitbox();
@@ -357,7 +358,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 		eventLockOverlay.alpha = 0.6;
 		eventLockOverlay.visible = false;
 		eventLockOverlay.scrollFactor.x = 0;
-		eventLockOverlay.scale.x = GRID_SIZE;
+		eventLockOverlay.scale.x = GRID_CW;
 		eventLockOverlay.updateHitbox();
 		add(eventLockOverlay);
 
@@ -367,28 +368,10 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 		timeLine.scrollFactor.set();
 		add(timeLine);
 		
-		var startX:Float = gridBg.x;
-		var startY:Float = (FlxG.height - GRID_SIZE)/2;
+		// var startX:Float = gridBg.x;
+		// var startY:Float = (FlxG.height - GRID_SIZE)/2;
 		vortexIndicator.visible = strumLineNotes.visible = strumLineNotes.active = vortexEnabled;
-		if(SHOW_EVENT_COLUMN) startX += GRID_SIZE;
-
-		for (i in 0...Std.int(GRID_PLAYERS * GRID_COLUMNS_PER_PLAYER))
-		{
-			var note:StrumNote = new StrumNote(startX + (GRID_SIZE * i), startY, i % GRID_COLUMNS_PER_PLAYER, 0);
-			note.scrollFactor.set();
-			note.playAnim('static');
-			note.alpha = 0.4;
-			note.updateHitbox();
-			if(note.width > note.height)
-				note.setGraphicSize(GRID_SIZE);
-			else
-				note.setGraphicSize(0, GRID_SIZE);
-	
-			note.updateHitbox();
-			note.x += GRID_SIZE/2 - note.width/2;
-			note.y += GRID_SIZE/2 - note.height/2;
-			strumLineNotes.add(note);
-		}
+		rebuildStrumLine();
 
 		var columns:Int = 0;
 		var iconX:Float = gridBg.x;
@@ -398,12 +381,12 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 			eventIcon = new FlxSprite(0, iconY).loadGraphic(Paths.image('editors/lists/default-events'));
 			eventIcon.antialiasing = ClientPrefs.data.antialiasing;
 			eventIcon.alpha = 0.6;
-			eventIcon.setGraphicSize(30, 30);
+			eventIcon.setGraphicSize(Std.int(Math.min(30, GRID_CW)), 30);
 			eventIcon.updateHitbox();
 			eventIcon.scrollFactor.set();
 			add(eventIcon);
-			eventIcon.x = iconX + (GRID_SIZE * 0.5) - eventIcon.width/2;
-			iconX += GRID_SIZE;
+			eventIcon.x = iconX + (GRID_CW * 0.5) - eventIcon.width/2;
+			iconX += GRID_CW;
 
 			columns++;
 		}
@@ -425,7 +408,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 			add(icon);
 			icons.push(icon);
 			iconBumpTimers.push(0);
-			iconX += GRID_SIZE * GRID_COLUMNS_PER_PLAYER;
+			iconX += GRID_CW * GRID_COLUMNS_PER_PLAYER;
 		}
 		prevGridBg.stripes = nextGridBg.stripes = gridBg.stripes = gridStripes;
 		positionEditorIcons();
@@ -1050,6 +1033,8 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 			return createDefaultChart();
 
 		if(song.song == null || song.song.trim().length < 1) song.song = 'Test';
+		song.keyCount = objects.noteShit.notes.NoteLaneConfig.normalizeLaneCount(song.keyCount);
+		GRID_COLUMNS_PER_PLAYER = song.keyCount;
 		song.bpm = sanitizeEditorFloat(Reflect.field(song, 'bpm'), 150, true);
 		song.speed = sanitizeEditorFloat(Reflect.field(song, 'speed'), 1, true);
 		if(song.player1 == null || song.player1.trim().length < 1) song.player1 = 'bf';
@@ -1082,6 +1067,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 			notes: [createDefaultSection(150)],
 			events: [],
 			bpm: 150,
+			keyCount: objects.noteShit.notes.NoteLaneConfig.DEFAULT_COUNT,
 			needsVoices: false,
 			speed: 1,
 			offset: 0,
@@ -1117,6 +1103,43 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 	{
 		Song.chartPath = null;
 		loadChart(createDefaultChart());
+	}
+
+	function setChartKeyCount(value:Int):Void
+	{
+		if (PlayState.SONG == null)
+			return;
+
+		var oldCount:Int = objects.noteShit.notes.NoteLaneConfig.normalizeLaneCount(PlayState.SONG.keyCount);
+		var newCount:Int = objects.noteShit.notes.NoteLaneConfig.normalizeLaneCount(value);
+		if (newCount == oldCount)
+			return;
+
+		for (section in PlayState.SONG.notes)
+		{
+			if (section?.sectionNotes == null)
+				continue;
+			for (note in section.sectionNotes)
+			{
+				if (note == null || note.length < 2 || note[1] == null || note[1] < 0)
+					continue;
+				var chartColumn:Int = Std.int(note[1]);
+				var lane:Int = Std.int(Math.min(((chartColumn % oldCount) + oldCount) % oldCount, newCount - 1));
+				var mustPress:Bool = chartColumn < oldCount;
+				note[1] = lane + (mustPress ? 0 : newCount);
+			}
+		}
+
+		PlayState.SONG.keyCount = newCount;
+		GRID_COLUMNS_PER_PLAYER = newCount;
+		if (gridBg != null)
+		{
+			rebuildLayoutThing();
+			reloadNotes();
+			loadSection();
+		}
+		updateJsonData();
+		forceDataUpdate = true;
 	}
 
 	function getEditorSongLength():Float
@@ -1169,6 +1192,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 		bpmStepper.value = PlayState.SONG.bpm;
 		scrollSpeedStepper.value = PlayState.SONG.speed;
 		audioOffsetStepper.value = Reflect.hasField(PlayState.SONG, 'offset') ? PlayState.SONG.offset : 0;
+		keyCountStepper.value = PlayState.SONG.keyCount;
 		Conductor.offset = audioOffsetStepper.value;
 
 		playerDropDown.selectedLabel = PlayState.SONG.player1;
@@ -1618,8 +1642,8 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 					resetSelectedNotes();
 
 				var selectionBounds = selectionBox.getScreenBounds(null, camUI);
-				selectionBounds.setPosition(selectionBounds.x + GRID_SIZE * .5, selectionBounds.y + GRID_SIZE * .5);
-				selectionBounds.setSize(selectionBounds.width - GRID_SIZE, selectionBounds.height - GRID_SIZE);
+				selectionBounds.setPosition(selectionBounds.x + GRID_CW * .5, selectionBounds.y + GRID_SIZE * .5);
+				selectionBounds.setSize(selectionBounds.width - GRID_CW, selectionBounds.height - GRID_SIZE);
 				for (note in curRenderedNotes)
 				{
 					if(note == null) continue;
@@ -1674,7 +1698,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 			ignoreClickForThisFrame = true;
 
 		var minX:Float = gridBg.x;
-		if(SHOW_EVENT_COLUMN && lockedEvents) minX += GRID_SIZE;
+		if(SHOW_EVENT_COLUMN && lockedEvents) minX += GRID_CW;
 
 		if(isMovingNotes && FlxG.mouse.justReleased)
 			stopMovingNotes();
@@ -1688,9 +1712,9 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 			var mouseStep:Float = gridYToChartStep(FlxG.mouse.y, !FlxG.keys.pressed.SHIFT);
 			mouseStep = FlxMath.bound(mouseStep, 0, cachedSectionRow[cachedSectionRow.length - 1]);
 
-			var noteData:Int = Math.floor(diffX / GRID_SIZE);
+			var noteData:Int = Math.floor(diffX / GRID_CW);
 			dummyArrow.visible = (!selectionBox.visible && !FlxG.mouse.pressed);
-			dummyArrow.x = gridBg.x + noteData * GRID_SIZE;
+			dummyArrow.x = gridBg.x + noteData * GRID_CW;
 			if(SHOW_EVENT_COLUMN)
 				noteData--;
 
@@ -2099,7 +2123,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 			if (note.shouldPlayAnim()) {
 				var buddy:EditorBuddy = note.mustPress ? bfBuddy : dadBuddy;
 				if(buddy != null)
-					buddy.holdSing(singAnimations[note.noteData % 4], note.sustainLength / 1000);
+					buddy.holdSing(singAnimations[objects.noteShit.notes.NoteLaneConfig.singAnimationIndex(note.noteData)], note.sustainLength / 1000);
 			}
 
 			bumpEditorIcon(note);
@@ -2337,11 +2361,11 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 
 	function createGrids()
 	{
+		updateGridCW();
 		var destroyed:Bool = false;
-		var stripes:Array<Int> = null;
+		var gridSpacing:Int = gridBg != null ? gridBg.spacing : 0;
 		if(prevGridBg != null)
 		{
-			stripes = prevGridBg.stripes;
 			remove(prevGridBg);
 			remove(gridBg);
 			remove(nextGridBg);
@@ -2357,7 +2381,19 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 
 		prevGridBg = new ChartingGridSprite(columnCount, gridColorsOther[0], gridColorsOther[1]);
 		nextGridBg = new ChartingGridSprite(columnCount, gridColorsOther[0], gridColorsOther[1]);
+		gridBg.spacing = prevGridBg.spacing = nextGridBg.spacing = gridSpacing;
+		gridBg.vortexLineEnabled = prevGridBg.vortexLineEnabled = nextGridBg.vortexLineEnabled = vortexEnabled;
+		gridBg.vortexLineSpace = prevGridBg.vortexLineSpace = nextGridBg.vortexLineSpace = GRID_SIZE * 4 * curZoom;
+		gridBg.flipY = prevGridBg.flipY = nextGridBg.flipY = downScroll;
 		prevGridBg.x = nextGridBg.x = gridBg.x;
+		var stripes:Array<Int> = [];
+		var stripeColumn:Int = SHOW_EVENT_COLUMN ? 1 : 0;
+		for (side in 0...GRID_PLAYERS)
+		{
+			if (stripeColumn > 0)
+				stripes.push(stripeColumn);
+			stripeColumn += GRID_COLUMNS_PER_PLAYER;
+		}
 		prevGridBg.stripes = nextGridBg.stripes = gridBg.stripes = stripes;
 		
 		if(destroyed)
@@ -2365,13 +2401,88 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 			insert(getFirstNull(), prevGridBg);
 			insert(getFirstNull(), nextGridBg);
 			insert(getFirstNull(), gridBg);
-			loadSection();
 		}
 		else
 		{
 			add(prevGridBg);
 			add(nextGridBg);
 			add(gridBg);
+		}
+	}
+
+	function updateGridCW():Void
+	{
+		// sorry ngga im NOT writing ColumWitdh every single time
+		var chartWidth:Float = Math.max(1, FlxG.width - (LEFT_PANEL_X + 500) - GRID_RIGHT_MARGIN);
+		var columnCount:Int = GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS + (SHOW_EVENT_COLUMN ? 1 : 0);
+		GRID_CW = Std.int(Math.max(1, Math.min(GRID_SIZE, chartWidth / Math.max(1, columnCount))));
+	}
+
+	function rebuildStrumLine():Void
+	{
+		if (strumLineNotes == null || gridBg == null)
+			return;
+
+		while (strumLineNotes.members.length > 0)
+		{
+			var oldNote:StrumNote = strumLineNotes.members.pop();
+			if (oldNote != null)
+				oldNote.destroy();
+		}
+
+		var startX:Float = gridBg.x + (SHOW_EVENT_COLUMN ? GRID_CW : 0);
+		var startY:Float = (FlxG.height - GRID_SIZE) / 2;
+		var arrowSize:Int = Std.int(Math.min(GRID_SIZE, GRID_CW));
+		for (i in 0...Std.int(GRID_PLAYERS * GRID_COLUMNS_PER_PLAYER))
+		{
+			var note:StrumNote = new StrumNote(startX + (GRID_CW * i), startY, i % GRID_COLUMNS_PER_PLAYER, 0);
+			note.scrollFactor.set();
+			note.playAnim('static');
+			note.alpha = 0.4;
+			note.updateHitbox();
+			if (note.width > note.height)
+				note.setGraphicSize(arrowSize);
+			else
+				note.setGraphicSize(0, arrowSize);
+			note.updateHitbox();
+			note.x += GRID_CW / 2 - note.width / 2;
+			note.y += GRID_SIZE / 2 - note.height / 2;
+			strumLineNotes.add(note);
+		}
+	}
+
+	function rebuildLayoutThing():Void
+	{
+		createGrids();
+		rebuildStrumLine();
+		positionEditorIcons();
+		if (waveformSprite != null)
+			waveformSprite.x = gridBg.x + (SHOW_EVENT_COLUMN ? GRID_CW : 0);
+		if (eventLockOverlay != null)
+		{
+			eventLockOverlay.x = gridBg.x;
+			eventLockOverlay.scale.x = GRID_CW;
+			if (eventLockOverlay.height > 0)
+				eventLockOverlay.updateHitbox();
+		}
+		if (timeLine != null)
+		{
+			timeLine.x = gridBg.x;
+			timeLine.setGraphicSize(Std.int(gridBg.width), 4);
+			timeLine.updateHitbox();
+		}
+		if (dummyArrow != null)
+		{
+			dummyArrow.setGraphicSize(GRID_CW, GRID_SIZE);
+			dummyArrow.updateHitbox();
+		}
+		if (vortexIndicator != null)
+			vortexIndicator.x = gridBg.x - GRID_CW;
+		if (eventIcon != null)
+		{
+			eventIcon.setGraphicSize(Std.int(Math.min(30, GRID_CW)), 30);
+			eventIcon.updateHitbox();
+			eventIcon.x = gridBg.x + (GRID_CW - eventIcon.width) * 0.5;
 		}
 	}
 
@@ -2387,8 +2498,10 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 	function loadChart(song:SwagSong, ?events:SwagSong)
 	{
 		ChartingState.startOnTime = 0;
-		
+		var previousLaneCount:Int = GRID_COLUMNS_PER_PLAYER;
 		PlayState.SONG = sanitizeEditorChart(song);
+		if (gridBg != null && previousLaneCount != GRID_COLUMNS_PER_PLAYER)
+			rebuildLayoutThing();
 		PlayState.EVENTS = events;
 		Song.ensureCameraMoveData(PlayState.SONG);
 		if(Song.hasEventsNamed(PlayState.EVENTS, Song.CAMERA_FOCUS_EVENT))
@@ -2670,10 +2783,11 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 		swagNote.scrollFactor.x = 0;
 
 		swagNote.updateHitbox();
+		var gridArrowSize:Int = Std.int(Math.min(GRID_SIZE, GRID_CW));
 		if(swagNote.width > swagNote.height)
-			swagNote.setGraphicSize(GRID_SIZE);
+			swagNote.setGraphicSize(gridArrowSize);
 		else
-			swagNote.setGraphicSize(0, GRID_SIZE);
+			swagNote.setGraphicSize(0, gridArrowSize);
 
 		swagNote.updateHitbox();
 		swagNote.active = false;
@@ -2926,10 +3040,10 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 	{
 		if(data == null) data = note.songData[1];
 
-		var noteX:Float = gridBg.x + (GRID_SIZE - note.width) / 2;
-		if(SHOW_EVENT_COLUMN) noteX += GRID_SIZE;
+		var noteX:Float = gridBg.x + (GRID_CW - note.width) / 2;
+		if(SHOW_EVENT_COLUMN) noteX += GRID_CW;
 
-		noteX += GRID_SIZE * data;
+		noteX += GRID_CW * data;
 		note.x = noteX;
 		//trace(gridBg.x, noteX);
 	}
@@ -3275,10 +3389,11 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 						changedTexture = true;
 					}
 					
+					var gridArrowSize:Int = Std.int(Math.min(GRID_SIZE, GRID_CW));
 					if (note.width > note.height) {
-						note.setGraphicSize(GRID_SIZE);
+						note.setGraphicSize(gridArrowSize);
 					} else {
-						note.setGraphicSize(0, GRID_SIZE);
+						note.setGraphicSize(0, gridArrowSize);
 					}
 					
 					note.updateHitbox();
@@ -3299,17 +3414,18 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 						}
 						strum.texture = tex;
 						
+						var gridArrowSize:Int = Std.int(Math.min(GRID_SIZE, GRID_CW));
 						if(strum.width > strum.height)
-							strum.setGraphicSize(GRID_SIZE);
+							strum.setGraphicSize(gridArrowSize);
 						else
-							strum.setGraphicSize(0, GRID_SIZE);
+							strum.setGraphicSize(0, gridArrowSize);
 						
 						strum.playAnim('static');
 						strum.updateHitbox();
 						
-						strum.x = startX + (i * GRID_SIZE) + (GRID_SIZE - strum.width) / 2;
+						strum.x = startX + (i * GRID_CW) + (GRID_CW - strum.width) / 2;
 						strum.y = startY + (GRID_SIZE - strum.height) / 2;
-						if (SHOW_EVENT_COLUMN) strum.x += GRID_SIZE;
+						if (SHOW_EVENT_COLUMN) strum.x += GRID_CW;
 					}
 					if(noteTextureInputText.text.trim().length > 0) showOutput('Reloaded notes to: "$textureLoad"');
 					else showOutput('Reloaded notes to default texture');
@@ -4169,6 +4285,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 	var playerDropDown:PsychUIDropDownMenu;
 	var opponentDropDown:PsychUIDropDownMenu;
 	var girlfriendDropDown:PsychUIDropDownMenu;
+	var keyCountStepper:PsychUINumericStepper;
 	
 	function addSongTab()
 	{
@@ -4243,6 +4360,11 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 			updateWaveform();
 		};
 
+		keyCountStepper = new PsychUINumericStepper(objX + 280, objY, 1, 4, 1,
+			objects.noteShit.notes.NoteLaneConfig.MAX_COUNT, 0, 60);
+		keyCountStepper.onValueChange = function()
+			setChartKeyCount(Std.int(keyCountStepper.value));
+
 		tab_group.add(new FlxText(songNameInputText.x, songNameInputText.y - 15, 80, 'Song Name:'));
 		tab_group.add(songNameInputText);
 		tab_group.add(allowVocalsCheckBox);
@@ -4298,9 +4420,11 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 		tab_group.add(new FlxText(bpmStepper.x, bpmStepper.y - 15, 50, 'BPM:'));
 		tab_group.add(new FlxText(scrollSpeedStepper.x, scrollSpeedStepper.y - 15, 80, 'Scroll Speed:'));
 		tab_group.add(new FlxText(audioOffsetStepper.x, audioOffsetStepper.y - 15, 100, 'Audio Offset (ms):'));
+		tab_group.add(new FlxText(keyCountStepper.x, keyCountStepper.y - 15, 100, 'Keys per side:'));
 		tab_group.add(bpmStepper);
 		tab_group.add(scrollSpeedStepper);
 		tab_group.add(audioOffsetStepper);
+		tab_group.add(keyCountStepper);
 
 		//dropdowns
 		tab_group.add(new FlxText(stageDropDown.x, stageDropDown.y - 15, 80, 'Stage:'));
@@ -6449,7 +6573,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 			note.rgbShader.enabled = !noRGBCheckBox.checked;
 			if(note.rgbShader.enabled)
 			{
-				var data = backend.NoteTypesConfig.loadNoteTypeData(note.noteType);
+				var data = objects.noteShit.notes.NoteTypesConfig.loadNoteTypeData(note.noteType);
 				if(data == null || data.length < 1) continue;
 
 				for (line in data)
@@ -6671,7 +6795,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 		}
 		
 		Note.globalRgbShaders = [];
-		backend.NoteTypesConfig.clearNoteTypesData();
+		objects.noteShit.notes.NoteTypesConfig.clearNoteTypesData();
 
 		for (num => text in MetaNote.noteTypeTexts)
 			text.destroy();
@@ -7320,7 +7444,7 @@ class ChartingState extends ScriptedState implements PsychUIEventHandler.PsychUI
 		waveformCacheMap = mapSignature;
 		waveformSprite.visible = true;
 		waveformSprite.y = downScroll ? chartStepToGridY(endStep) : chartStepToGridY(startStep);
-		var width:Int = Std.int(GRID_SIZE * GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS);
+		var width:Int = Std.int(GRID_CW * GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS);
 		if(Std.int(waveformSprite.height) != height || Std.int(waveformSprite.width) != width || waveformSprite.pixels == null)
 			waveformSprite.makeGraphic(width, height, 0x00FFFFFF);
 		waveformSprite.pixels.fillRect(new Rectangle(0, 0, width, height), 0x00FFFFFF);

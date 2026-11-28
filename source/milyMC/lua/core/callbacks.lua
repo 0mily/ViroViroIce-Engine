@@ -2,7 +2,10 @@ local noteMathErrorShown = false
 local noteMathWasActive = false
 local laneMathWasActive = {}
 local noteStateBatch = {}
-local laneBitValues = {[0] = 1, [1] = 2, [2] = 4, [3] = 8, [4] = 16, [5] = 32, [6] = 64, [7] = 128}
+local function getRuntimeLaneCount()
+    local columns = math.max(1, math.floor(tonumber(totalColumns) or 4))
+    return columns * 2
+end
 
 local function queueNoteState(objID, strumID, x, y, angle, scaleX, scaleY, alpha, brightness, isSustain, flipX, segmentAngle, drawLength)
     local index = #noteStateBatch
@@ -22,7 +25,7 @@ local function queueNoteState(objID, strumID, x, y, angle, scaleX, scaleY, alpha
 end
 
 local function anyLaneWasActive()
-    for lane = 0, 7 do
+    for lane = 0, getRuntimeLaneCount() - 1 do
         if laneMathWasActive[lane] then return true end
     end
     return false
@@ -33,10 +36,11 @@ local function laneNeedsNoteMath(mask, lane)
 end
 
 local function getLaneMaskBits(mask)
-    if mask == nil then return 255 end
+    local laneCount = getRuntimeLaneCount()
+    if mask == nil then return (2 ^ laneCount) - 1 end
     local bits = 0
-    for lane = 0, 7 do
-        if laneNeedsNoteMath(mask, lane) then bits = bits + laneBitValues[lane] end
+    for lane = 0, laneCount - 1 do
+        if laneNeedsNoteMath(mask, lane) then bits = bits + (2 ^ lane) end
     end
     return bits
 end
@@ -76,7 +80,7 @@ function onUpdatePost(elapsed)
         depthSortDirty = false
         if _milyMCClearMathCache then _milyMCClearMathCache() end
 
-        for lane = 0, 7 do
+        for lane = 0, getRuntimeLaneCount() - 1 do
             if laneNeedsNoteMath(activeMask, lane) then
                 safeUpdateNoteMath(lane, true, lane, songPosition, beat)
             end
@@ -88,8 +92,9 @@ function onUpdatePost(elapsed)
             local objID = tonumber(noteInfo[MILYMC_NOTE_INDEX])
             local noteData = tonumber(noteInfo[MILYMC_NOTE_DATA])
             if objID ~= nil and noteData ~= nil then
-                local strumID = noteData + (noteInfo[MILYMC_NOTE_MUST_PRESS] and 4 or 0)
-                if strumID >= 0 and strumID <= 7 then
+                local laneCount = math.max(1, math.floor(tonumber(totalColumns) or 4))
+                local strumID = noteData + (noteInfo[MILYMC_NOTE_MUST_PRESS] and laneCount or 0)
+                if strumID >= 0 and strumID < getRuntimeLaneCount() then
                     safeUpdateNoteMath(objID, false, strumID, songPosition, beat, noteInfo)
                 end
             end
@@ -101,7 +106,7 @@ function onUpdatePost(elapsed)
         if depthSortDirty then sortPseudo3DLayers() end
     end
 
-    for lane = 0, 7 do laneMathWasActive[lane] = activeMask[lane] end
+    for lane = 0, getRuntimeLaneCount() - 1 do laneMathWasActive[lane] = activeMask[lane] end
     noteMathWasActive = hasActiveMath
 
     callMilyMCLuas('updatePost', {elapsed})

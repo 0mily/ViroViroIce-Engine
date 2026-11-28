@@ -1,6 +1,7 @@
 package states.editors.content;
 
-import objects.Note;
+import objects.noteShit.Note;
+import objects.noteShit.notes.NoteLaneConfig;
 import shaders.RGBPalette;
 import flixel.util.FlxDestroyUtil;
 import states.editors.ChartingState;
@@ -23,6 +24,7 @@ class MetaNote extends Note
 	public function new(time:Float, data:Int, songData:Array<Dynamic>, state:ChartingState)
 	{
 		super(time, data, null, false, true);
+		angle = NoteLaneConfig.rotationForLane(data, ChartingState.GRID_COLUMNS_PER_PLAYER);
 		this.chartingState = state;
 		this.songData = songData;
 		this.strumTime = time;
@@ -39,6 +41,7 @@ class MetaNote extends Note
 		this.chartNoteData = v; //despite being so arbitrary its sadly needed to fix a bug on moving notes
 		this.songData[1] = v;
 		this.noteData = v % ChartingState.GRID_COLUMNS_PER_PLAYER;
+		angle = NoteLaneConfig.rotationForLane(this.noteData, ChartingState.GRID_COLUMNS_PER_PLAYER);
 		this.mustPress = (v < ChartingState.GRID_COLUMNS_PER_PLAYER);
 		
 		if(!PlayState.isPixelStage)
@@ -49,7 +52,7 @@ class MetaNote extends Note
 		if(Note.globalRgbShaders.contains(rgbShader.parent)) //Is using a default shader
 			rgbShader = new RGBShaderReference(this, Note.initializeGlobalRGBShader(noteData));
 
-		animation.play(Note.colArray[this.noteData % Note.colArray.length] + 'Scroll');
+		animation.play(Note.colArray[NoteLaneConfig.animationIndex(this.noteData)] + 'Scroll');
 		updateHitbox();
 		if(width > height)
 			setGraphicSize(ChartingState.GRID_SIZE);
@@ -195,7 +198,7 @@ class EditorSustain extends Note {
 		
 		super(0, data, null, true, true);
 		
-		animation.play(Note.colArray[noteData] + 'holdend');
+		animation.play(Note.colArray[NoteLaneConfig.animationIndex(noteData)] + 'holdend');
 		scale.set(scale.x, scale.x);
 		updateHitbox();
 		flipY = false;
@@ -300,7 +303,7 @@ class EditorSustain extends Note {
 		sustainTile.frames = frames;
 		sustainTile.antialiasing = antialiasing;
 		sustainTile.animation.copyFrom(animation);
-		sustainTile.animation.play(Note.colArray[this.noteData % Note.colArray.length] + 'hold');
+		sustainTile.animation.play(Note.colArray[NoteLaneConfig.animationIndex(this.noteData)] + 'hold');
 		sustainTile.clipRect = new flixel.math.FlxRect(0, 1, sustainTile.frameWidth, 1);
 		_lastTileScaleX = Math.NaN;
 		_lastTileScaleY = Math.NaN;
@@ -314,7 +317,7 @@ class EditorSustain extends Note {
 			loadPixelNoteAnims();
 		
 		reloadSustainTile();
-		animation.play(Note.colArray[this.noteData % Note.colArray.length] + 'holdend');
+		animation.play(Note.colArray[NoteLaneConfig.animationIndex(this.noteData)] + 'holdend');
 	}
 	public override function reloadNote(tex:String = '', postfix:String = '') {
 		super.reloadNote(tex, postfix);

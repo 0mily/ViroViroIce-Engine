@@ -1,7 +1,7 @@
 package backend;
 
 import backend.Song;
-import objects.Note;
+import objects.noteShit.Note;
 
 typedef BPMChangeEvent =
 {

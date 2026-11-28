@@ -36,12 +36,6 @@ class ViroViroOptionsSubState extends BaseOptionsMenu
 			BOOL);
 		addOption(option);
 
-		var option:Option = new Option('Screenshot Key',
-			'Press this key to save a screenshot. PrtScr also works tho.',
-			'screenshotKey',
-			KEYBIND);
-		addOption(option);
-
 		var option:Option = new Option('Multithreaded Loading',
 			'Loads song assets on worker threads, improving loading times on PC.',
 			'multithreadedLoading',

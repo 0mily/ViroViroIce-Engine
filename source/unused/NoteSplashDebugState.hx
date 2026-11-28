@@ -1,8 +1,9 @@
 package unused;
 
-import objects.Note;
-import objects.StrumNote;
-import objects.NoteSplash;
+import objects.noteShit.Note;
+import objects.noteShit.misc.StrumNote;
+import objects.noteShit.notes.NoteLaneConfig;
+import objects.noteShit.misc.NoteSplash;
 
 class NoteSplashDebugState extends MusicBeatState implements PsychUIEventHandler.PsychUIEvent
 {
@@ -48,7 +49,7 @@ class NoteSplashDebugState extends MusicBeatState implements PsychUIEventHandler
 		{
 			var x = i * 220 + 240;
 			var y = 290;
-			var note:StrumNote = new StrumNote(x, y, i, 0);
+			var note:StrumNote = new StrumNote(x, y, i, 0, NoteLaneConfig.colorIndex(i, NoteLaneConfig.DEFAULT_COUNT), NoteLaneConfig.DEFAULT_COUNT);
 			note.alpha = 0.75;
 			note.playAnim('static');
 			notes.add(note);

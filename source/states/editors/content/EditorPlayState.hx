@@ -3,10 +3,16 @@ package states.editors.content;
 import backend.Song;
 import backend.Rating;
 
-import objects.Note;
-import objects.NoteRenderGroup;
-import objects.NoteSplash;
-import objects.StrumNote;
+import objects.noteShit.Note;
+import objects.noteShit.notes.NoteRenderGroup;
+import objects.noteShit.notes.NoteSpawnQueue;
+import objects.noteShit.sustains.NoteSustainBuilder;
+import objects.noteShit.notes.NoteChartBuilder;
+import objects.noteShit.notes.NoteInputRules;
+import objects.noteShit.notes.NoteLaneConfig;
+import objects.noteShit.notes.NoteLifecycle;
+import objects.noteShit.misc.NoteSplash;
+import objects.noteShit.misc.StrumNote;
 
 import flixel.util.FlxSort;
 import flixel.util.FlxStringUtil;
@@ -30,7 +36,16 @@ class EditorPlayState extends ScriptedSubState
 	var opponentVocals:FlxSound;
 	
 	var notes:FlxTypedGroup<Note>;
-	var unspawnNotes:Array<Note> = [];
+	var laneConfig:NoteLaneConfig;
+	var noteSpawnQueue:NoteSpawnQueue = new NoteSpawnQueue();
+	var unspawnNotes(get, set):Array<Note>;
+	function get_unspawnNotes():Array<Note>
+		return noteSpawnQueue.pending;
+	function set_unspawnNotes(value:Array<Note>):Array<Note>
+	{
+		noteSpawnQueue.replace(value);
+		return noteSpawnQueue.pending;
+	}
 	var ratingsData:Array<Rating> = Rating.loadDefault();
 	
 	var comboGroup:FlxSpriteGroup;
@@ -40,12 +55,7 @@ class EditorPlayState extends ScriptedSubState
 	var grpNoteSplashes:FlxTypedGroup<NoteSplash>;
 	
 	var combo:Int = 0;
-	var keysArray:Array<String> = [
-		'note_left',
-		'note_down',
-		'note_up',
-		'note_right'
-	];
+	var keysArray:Array<String> = [];
 	
 	var songHits:Int = 0;
 	var songMisses:Int = 0;
@@ -71,6 +81,8 @@ class EditorPlayState extends ScriptedSubState
 	public function new(noteList:Array<Note>, allVocals:Array<FlxSound>, downScroll:Bool = false)
 	{
 		super();
+		laneConfig = new NoteLaneConfig(PlayState.SONG != null ? PlayState.SONG.keyCount : null);
+		keysArray = laneConfig.inputActions();
 		
 		/* setting up some important data */
 		this.vocals = allVocals[0];
@@ -200,52 +212,15 @@ class EditorPlayState extends ScriptedSubState
 			var time:Float = spawnTime * playbackRate;
 			if(songSpeed < 1) time /= songSpeed;
 			if(unspawnNotes[0].multSpeed < 1) time /= unspawnNotes[0].multSpeed;
-
-			while (unspawnNotes.length > 0 && unspawnNotes[0].strumTime - Conductor.songPosition < time)
-			{
-				var dunceNote:Note = unspawnNotes[0];
-				notes.insert(0, dunceNote);
-				dunceNote.spawned = true;
-
-				var index:Int = unspawnNotes.indexOf(dunceNote);
-				unspawnNotes.splice(index, 1);
-			}
+			noteSpawnQueue.spawnReady(notes, Conductor.songPosition, time);
 		}
 
 		keysCheck();
-		if(notes.length > 0)
-		{
-			var noteInd:Int = 0;
-			while (noteInd < notes.length) {
-				var daNote:Note = notes.members[noteInd ++];
-				if (daNote == null || !daNote.exists || !daNote.alive)
-					continue;
-				
-				var strumGroup:FlxTypedGroup<StrumNote> = playerStrums;
-				if(!daNote.mustPress) strumGroup = opponentStrums;
-
-				var strum:StrumNote = strumGroup.members[daNote.noteData];
-				daNote.followStrumNote(strum, songSpeed / playbackRate);
-
-				if(!daNote.mustPress && daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
-					opponentNoteHit(daNote);
-
-				if(daNote.isSustainNote && strum.sustainReduce) daNote.clipToStrumNote(strum);
-
-				// Kill extremely late notes and cause misses
-				if (Conductor.songPosition - daNote.strumTime - daNote.sustainLength > noteKillOffset)
-				{
-					if (daNote.mustPress && !daNote.ignoreNote && (daNote.tooLate || !daNote.wasGoodHit))
-						noteMiss(daNote);
-
-					daNote.active = daNote.visible = false;
-					invalidateNote(daNote);
-				}
-				
-				if (!daNote.exists || !daNote.alive)
-					noteInd --;
-			}
-		}
+		NoteLifecycle.updateEditor(notes, playerStrums, opponentStrums, Conductor.songPosition,
+			noteKillOffset, songSpeed, playbackRate,
+			function(note:Note):Void noteMiss(note),
+			function(note:Note):Void opponentNoteHit(note),
+			function(note:Note):Void invalidateNote(note));
 		
 		var time:Float = CoolUtil.floorDecimal((Conductor.songPosition - ClientPrefs.data.noteOffset) / 1000, 1);
 		var songLen:Float = CoolUtil.floorDecimal(songLength / 1000, 1);
@@ -377,10 +352,10 @@ class EditorPlayState extends ScriptedSubState
 							for (tail in evilNote.tail)
 							{
 								tail.destroy();
-								unspawnNotes.remove(tail);
+								noteSpawnQueue.remove(tail);
 							}
 						evilNote.destroy();
-						unspawnNotes.remove(evilNote);
+						noteSpawnQueue.remove(evilNote);
 						//continue;
 					}
 				}
@@ -394,65 +369,33 @@ class EditorPlayState extends ScriptedSubState
 			swagNote.section = noteSec;
 
 			swagNote.scrollFactor.set();
-			unspawnNotes.push(swagNote);
+			noteSpawnQueue.add(swagNote);
 
 			var curStepCrochet:Float = 60 / daBpm * 1000 / 4.0;
-			final roundSus:Int = Math.round(swagNote.sustainLength / Conductor.stepCrochet);
-			var sustainEndTime:Float = swagNote.strumTime + swagNote.sustainLength;
-			if(roundSus > 0)
-			{
-				for (susNote in 0...roundSus)
+			final rawRoundSus:Int = Math.round(swagNote.sustainLength / Conductor.stepCrochet);
+			var sustainNotes:Array<Note> = NoteSustainBuilder.append(swagNote, rawRoundSus, swagNote.strumTime,
+				function(step:Int):Float return swagNote.strumTime + curStepCrochet * step, this,
+				function(sustainNote:Note):Void
 				{
-					oldNote = unspawnNotes[Std.int(unspawnNotes.length - 1)];
-
-					var sustainNote:Note = new Note(swagNote.strumTime + (curStepCrochet * susNote), note.noteData, oldNote, true, this);
-					sustainNote.sustainLength = curStepCrochet;
-					if (susNote == roundSus - 1)
-					{
-						sustainNote.visualStrumTime = sustainEndTime;
-						sustainNote.sustainLength = Math.max(0, sustainEndTime - sustainNote.strumTime);
-					}
-					sustainNote.mustPress = swagNote.mustPress;
-					sustainNote.noteType = swagNote.noteType;
-					sustainNote.gfNote = swagNote.gfNote;
-					sustainNote.scrollFactor.set();
-					sustainNote.section = noteSec;
-					sustainNote.parent = swagNote;
-					unspawnNotes.push(sustainNote);
-					swagNote.tail.push(sustainNote);
-					
-					if (sustainNote.mustPress) sustainNote.x += FlxG.width / 2; // general offset
-					else if(ClientPrefs.data.middleScroll)
-					{
-						sustainNote.x += 310;
-						if(sustainNote.noteData > 1) //Up and Right
-							sustainNote.x += FlxG.width / 2 + 25;
-					}
-				}
+					NoteChartBuilder.applyHorizontalOffset(sustainNote, laneConfig, ClientPrefs.data.middleScroll, FlxG.width);
+				});
+			for (sustainNote in sustainNotes)
+			{
+				noteSpawnQueue.add(sustainNote);
+				oldNote = sustainNote;
 			}
 
-			if (swagNote.mustPress)
-			{
-				swagNote.x += FlxG.width / 2; // general offset
-			}
-			else if(ClientPrefs.data.middleScroll)
-			{
-				swagNote.x += 310;
-				if(swagNote.noteData > 1) //Up and Right
-				{
-					swagNote.x += FlxG.width / 2 + 25;
-				}
-			}
+			NoteChartBuilder.applyHorizontalOffset(swagNote, laneConfig, ClientPrefs.data.middleScroll, FlxG.width);
 			oldNote = swagNote;
 		}
-		unspawnNotes.sort(PlayState.sortByTime);
+		noteSpawnQueue.sort(PlayState.sortByTime);
 	}
 	
 	private function generateStaticArrows(player:Int):Void
 	{
 		var strumLineX:Float = ClientPrefs.data.middleScroll ? PlayState.STRUM_X_MIDDLESCROLL : PlayState.STRUM_X;
 		var strumLineY:Float = downScroll ? (FlxG.height - 150) : 50;
-		for (i in 0...4)
+		for (i in 0...laneConfig.laneCount)
 		{
 			// FlxG.log.add(i);
 			var targetAlpha:Float = 1;
@@ -473,7 +416,7 @@ class EditorPlayState extends ScriptedSubState
 				if(ClientPrefs.data.middleScroll)
 				{
 					babyArrow.x += 310;
-					if(i > 1) { //Up and Right
+					if(laneConfig.isMiddleScrollRightLane(i)) {
 						babyArrow.x += FlxG.width / 2 + 25;
 					}
 				}
@@ -482,6 +425,7 @@ class EditorPlayState extends ScriptedSubState
 
 			strumLineNotes.add(babyArrow);
 			babyArrow.playerPosition();
+			laneConfig.adjustStrumVisual(babyArrow);
 		}
 	}
 
@@ -515,9 +459,9 @@ class EditorPlayState extends ScriptedSubState
 	
 	private function cachePopUpScore() {
 		for (rating in ratingsData)
-			Paths.image(PlayState.formatUI(rating.image));
+			Paths.image(PlayState.formatUI(rating.image, 'ratings'));
 		for (i in 0...10)
-			Paths.image(PlayState.formatUI('num$i'));
+			Paths.image(PlayState.formatUI('num$i', 'combo'));
 	}
 
 	private function popUpScore(note:Note = null):Void
@@ -558,7 +502,7 @@ class EditorPlayState extends ScriptedSubState
 		
 		var antialias:Bool = (ClientPrefs.data.antialiasing && !PlayState.isPixelStage);
 
-		rating.loadGraphic(Paths.image(PlayState.formatUI(daRating.image)));
+		rating.loadGraphic(Paths.image(PlayState.formatUI(daRating.image, 'ratings')));
 		rating.screenCenter();
 		rating.x = placement - 40;
 		rating.y -= 60;
@@ -570,7 +514,7 @@ class EditorPlayState extends ScriptedSubState
 		rating.y -= ClientPrefs.data.comboOffset[1];
 		rating.antialiasing = antialias;
 
-		var comboSpr:FlxSprite = new FlxSprite().loadGraphic(Paths.image(PlayState.formatUI('combo')));
+		var comboSpr:FlxSprite = new FlxSprite().loadGraphic(Paths.image(PlayState.formatUI('combo', 'combo')));
 		comboSpr.screenCenter();
 		comboSpr.x = placement;
 		comboSpr.acceleration.y = FlxG.random.int(200, 300) * playbackRate * playbackRate;
@@ -607,7 +551,7 @@ class EditorPlayState extends ScriptedSubState
 		var separatedScore:String = Std.string(combo).lpad('0', 3);
 		for (i in 0...separatedScore.length)
 		{
-			var numScore:FlxSprite = new FlxSprite().loadGraphic(Paths.image(PlayState.formatUI('num${separatedScore.charAt(i)}')));
+			var numScore:FlxSprite = new FlxSprite().loadGraphic(Paths.image(PlayState.formatUI('num${separatedScore.charAt(i)}', 'combo')));
 			numScore.screenCenter();
 			numScore.x = placement + (43 * daLoop) - 90 + ClientPrefs.data.comboOffset[2];
 			numScore.y += 80 - ClientPrefs.data.comboOffset[3];
@@ -680,13 +624,7 @@ class EditorPlayState extends ScriptedSubState
 		if(Conductor.songPosition >= 0) Conductor.songPosition = inst.time + Conductor.offset;
 
 		// obtain notes that the player can hit
-		var highestNote:Note = null;
-		for (n in notes) {
-			if (n != null && !n.isSustainNote && n.noteData == key && n.canBeHit && n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit) {
-				if (highestNote == null || n.hitPriority > highestNote.hitPriority || (n.hitPriority == highestNote.hitPriority && n.strumTime < highestNote.strumTime))
-					highestNote = n;
-			}
-		}
+		var highestNote:Note = NoteInputRules.findAurudo(notes.members, key, null);
 
 		if (highestNote != null) {
 			goodNoteHit(highestNote);
@@ -748,22 +686,10 @@ class EditorPlayState extends ScriptedSubState
 					keyPressed(i);
 
 		// rewritten inputs???
-		if (notes.length > 0) {
-			for (n in notes) { // I can't do a filter here, that's kinda awesome
-				var canHit:Bool = (n != null && n.canBeHit && n.mustPress &&
-					!n.tooLate && !n.wasGoodHit && !n.blockHit);
-
-				if (guitarHeroSustains)
-					canHit = canHit && n.parent != null && n.parent.wasGoodHit;
-
-				if (canHit && n.isSustainNote) {
-					var released:Bool = !holdArray[n.noteData];
-					
-					if (!released)
-						goodNoteHit(n);
-				}
-			}
-		}
+		if (notes.length > 0)
+			for (note in notes)
+				if (NoteInputRules.canHitSustain(note, null, guitarHeroSustains) && holdArray[note.noteData])
+					goodNoteHit(note);
 
 		// TO DO: Find a better way to handle controller inputs, this should work for now
 		if(controls.controllerMode && releaseArray.contains(true))
@@ -836,7 +762,7 @@ class EditorPlayState extends ScriptedSubState
 		if (result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHit', [note]);
 	}
 	
-	function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Hurt Notes
+	function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Mine Notes
 		var result:Dynamic = callOnLuas('noteMissPre', [notes.members.indexOf(daNote), daNote.noteData, daNote.noteType, daNote.isSustainNote]);
 		if (result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) result = callOnHScript('noteMissPre', [daNote]);
 		if (result == LuaUtils.Function_Stop) return;

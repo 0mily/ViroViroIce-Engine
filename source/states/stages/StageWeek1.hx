@@ -43,7 +43,7 @@ class StageWeek1 extends BaseStage
 		if (isTutorial)
 			game.camZoomingDisabled = true;
 	}
-	override function eventPushed(event:objects.Note.EventNote)
+	override function eventPushed(event:objects.noteShit.Note.EventNote)
 	{
 		switch(event.event) {
 			case "Dadbattle Spotlight":

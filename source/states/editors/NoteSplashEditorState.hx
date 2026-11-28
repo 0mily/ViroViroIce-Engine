@@ -1,8 +1,9 @@
 package states.editors;
 
-import objects.Note;
-import objects.NoteSplash;
-import objects.StrumNote;
+import objects.noteShit.Note;
+import objects.noteShit.misc.NoteSplash;
+import objects.noteShit.misc.StrumNote;
+import objects.noteShit.notes.NoteLaneConfig;
 
 import openfl.net.FileFilter;
 import flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup;
@@ -12,7 +13,7 @@ import openfl.events.IOErrorEvent;
 import openfl.net.FileReference;
 import haxe.Json;
 
-@:access(objects.NoteSplash)
+@:access(objects.noteShit.misc.NoteSplash)
 class NoteSplashEditorState extends MusicBeatState
 {
 	var strums:FlxTypedSpriteGroup<StrumNote> = new FlxTypedSpriteGroup();
@@ -79,7 +80,7 @@ class NoteSplashEditorState extends MusicBeatState
 
 		for (i in 0...4)
 		{
-			var babyArrow:StrumNote = new StrumNote(-273, 50, i % 4, 1);
+			var babyArrow:StrumNote = new StrumNote(-273, 50, i % 4, 1, NoteLaneConfig.colorIndex(i % 4, NoteLaneConfig.DEFAULT_COUNT), NoteLaneConfig.DEFAULT_COUNT);
 			babyArrow.playerPosition();
 			babyArrow.screenCenter(Y);
 			babyArrow.ID = i;
@@ -617,7 +618,7 @@ class NoteSplashEditorState extends MusicBeatState
 						splash.inEditor = true;
 						splash.config = config;
 						splash.babyArrow = strum;
-						splash.spawnSplashNote(0, 0, strum.ID % 4);
+						splash.spawnSplashNote(0, 0, strum.ID % 4, null, true, NoteLaneConfig.DEFAULT_COUNT);
 						splashes.add(splash);
 					}
 				}
@@ -641,7 +642,7 @@ class NoteSplashEditorState extends MusicBeatState
 		if (name != null && splash.animation.exists(name))
 		{
 			splash.babyArrow = strums.members[noteData % 4];
-			splash.spawnSplashNote(0, 0, noteData, null, false);
+			splash.spawnSplashNote(0, 0, noteData, null, false, NoteLaneConfig.DEFAULT_COUNT);
 			splash.alpha = 1;
 			splashes.add(splash);
 		}

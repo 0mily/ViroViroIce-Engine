@@ -38,7 +38,6 @@ haxelib install flixel-tools
 haxelib install tjson
 haxelib install flixel-animate
 haxelib install hxdiscord_rpc
-haxelib install funkin-modchart
 haxelib install moonchart
 haxelib install nape-haxe4
 haxelib install haxeui-core

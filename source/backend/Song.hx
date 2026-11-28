@@ -3,7 +3,7 @@ package backend;
 import haxe.Json;
 import lime.utils.Assets;
 
-import objects.Note;
+import objects.noteShit.Note;
 
 typedef SwagSong =
 {
@@ -22,6 +22,7 @@ typedef SwagSong =
 	var format:String;
 
 	@:optional var disableNoteRGB:Bool;
+	@:optional var keyCount:Int;
 
 	@:optional var arrowSkin:String;
 	@:optional var splashSkin:String;
@@ -63,6 +64,7 @@ class Song
 	public var splashSkin:String;
 	public var holdSplashSkin:String;
 	public var disableNoteRGB:Bool = false;
+	public var keyCount:Int = 4;
 	public var speed:Float = 1;
 	public var stage:String;
 	public var player1:String = 'bf';
@@ -73,6 +75,9 @@ class Song
 
 	public static function convert(songJson:Dynamic) // converte chart irado
 	{
+		var keyCount:Int = objects.noteShit.notes.NoteLaneConfig.normalizeLaneCount(Reflect.field(songJson, 'keyCount'));
+		songJson.keyCount = keyCount;
+
 		for(legacyGameOverField in ['gameOverChar', 'gameOverSound', 'gameOverLoop', 'gameOverEnd'])
 			if(Reflect.hasField(songJson, legacyGameOverField))
 				Reflect.deleteField(songJson, legacyGameOverField);
@@ -121,8 +126,8 @@ class Song
 
 			for (note in notes)
 			{
-				var gottaHitNote:Bool = (note[1] < 4) ? section.mustHitSection : !section.mustHitSection;
-				note[1] = (note[1] % 4) + (gottaHitNote ? 0 : 4);
+				var gottaHitNote:Bool = (note[1] < keyCount) ? section.mustHitSection : !section.mustHitSection;
+				note[1] = (note[1] % keyCount) + (gottaHitNote ? 0 : keyCount);
 
 				if(note[3] != null && !Std.isOfType(note[3], String))
 					note[3] = Note.defaultNoteTypes[note[3]]; //compatibility with Week 7 and 0.1-0.3 psych charts
@@ -139,6 +144,7 @@ class Song
 	public static function normalizeChart(songJson:Dynamic):Void
 	{
 		if(songJson == null) return;
+		songJson.keyCount = objects.noteShit.notes.NoteLaneConfig.normalizeLaneCount(Reflect.field(songJson, 'keyCount'));
 
 		if(songJson.events == null)
 			songJson.events = [];

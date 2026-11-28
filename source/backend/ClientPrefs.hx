@@ -36,7 +36,7 @@ using StringTools;
 	
 	public var noteSkin:String = 'Default';
 	public var splashSkin:String = 'ViroViroIce';
-	public var holdSkin:String = 'Vanilla';
+	public var holdSkin:String = 'vanilla';
 	public var quantNotes:Bool = false;
 	
 	public var opaqueSustains:Bool = true; // isso não deveria ser strums ao invés de sustains?? -Shiho // sla - Mily
@@ -82,15 +82,25 @@ using StringTools;
 // ======================[Too Specific to organize]
 
 	public var arrowRGB:Array<Array<FlxColor>> = [
-		[0xFFC24B99, 0xFFFFFFFF, 0xFF3C1F56],
-		[0xFF00FFFF, 0xFFFFFFFF, 0xFF1542B7],
-		[0xFF12FA05, 0xFFFFFFFF, 0xFF0A4447],
-		[0xFFF9393F, 0xFFFFFFFF, 0xFF651038]];
+		[0xFF3146C8, 0xFFFFFFFF, 0xFF101B68], // DLEFT
+		[0xFFC24B99, 0xFFFFFFFF, 0xFF3C1F56], // LEFT
+		[0xFFF47722, 0xFFFFFFFF, 0xFF8E3200], // ULEFT
+		[0xFF00FFFF, 0xFFFFFFFF, 0xFF1542B7], // DOWN
+		[0xFFAAAAAA, 0xFFFFFFFF, 0xFF454545], // BAR
+		[0xFF12FA05, 0xFFFFFFFF, 0xFF0A4447], // UP
+		[0xFFFFD900, 0xFFFFFFFF, 0xFF9A5100], // URIGHT
+		[0xFFF9393F, 0xFFFFFFFF, 0xFF651038], // RIGHT
+		[0xFFB400D0, 0xFFFFFFFF, 0xFF570065]]; // DRIGHT
 	public var arrowRGBPixel:Array<Array<FlxColor>> = [
-		[0xFFE276FF, 0xFFFFF9FF, 0xFF60008D],
-		[0xFF3DCAFF, 0xFFF4FFFF, 0xFF003060],
-		[0xFF71E300, 0xFFF6FFE6, 0xFF003100],
-		[0xFFFF884E, 0xFFFFFAF5, 0xFF6C0000]];
+		[0xFF3856E8, 0xFFF4F6FF, 0xFF101B68], // DLEFT
+		[0xFFE276FF, 0xFFFFF9FF, 0xFF60008D], // LEFT
+		[0xFFFF8A32, 0xFFFFF5E9, 0xFF8E3200], // ULEFT
+		[0xFF3DCAFF, 0xFFF4FFFF, 0xFF003060], // DOWN
+		[0xFFB6B6B6, 0xFFFFFFFF, 0xFF454545], // BAR
+		[0xFF71E300, 0xFFF6FFE6, 0xFF003100], // UP
+		[0xFFFFE21C, 0xFFFFFCE6, 0xFF9A5100], // URIGHT
+		[0xFFFF884E, 0xFFFFFAF5, 0xFF6C0000], // RIGHT
+		[0xFFC52BDA, 0xFFFFF4FF, 0xFF570065]]; // DRIGHT
 
 	public var language:String = 'en-US';
 	public var loadingScreen:Bool = true;
@@ -102,7 +112,6 @@ using StringTools;
 	public var extra:Bool = false;
 	public var opponentStrums:Bool = true; // prob not making this an option on Options? It's quite useless.
 	public var timeBarType:String = 'Time Elapsed';
-	public var screenshotKey:Dynamic = {keyboard: 'F3', gamepad: 'NONE'}; // lets just make this public var a key on controls? - Mily
 
 // ======================[MODIFIERS]
 
@@ -136,8 +145,8 @@ class ClientPrefs {
 
 	public static var data:SaveVariables = {};
 	public static var defaultData:SaveVariables = {};
-
-	//Every key has two binds, add your key bind down here and then add your control on options/ControlsSubState.hx and Controls.hx
+	// which control has til 2 binds. If the array is empty, it means thres no bind. NEVER store NONE here (see clearInvalidKeys)
+	// extra keys are in extraKeysBinds()
 	public static var keyBinds:Map<String, Array<FlxKey>> = [
 		//Key Bind, Name for ControlsSubState
 		'note_up'		=> [W, UP],
@@ -270,9 +279,19 @@ class ClientPrefs {
 
 	public static function loadPrefs() {
 		#if ACHIEVEMENTS_ALLOWED Achievements.load(); #end
-		
-		defaultKeys ??= keyBinds.copy();
-		defaultButtons ??= gamepadBinds.copy();
+		extraKeysBinds();
+		if (defaultKeys == null)
+		{
+			defaultKeys = [];
+			for (key => binds in keyBinds)
+				defaultKeys.set(key, binds.copy());
+		}
+		if (defaultButtons == null)
+		{
+			defaultButtons = [];
+			for (button => binds in gamepadBinds)
+				defaultButtons.set(button, binds.copy());
+		}
 
 		for (key in Reflect.fields(data))
 			if (key != 'gameplaySettings' && Reflect.hasField(FlxG.save.data, key))
@@ -320,12 +339,16 @@ class ClientPrefs {
 		
 		if (loadedKeyboard != null) {
 			for (control => keys in loadedKeyboard)
-				if (keyBinds.exists(control)) keyBinds.set(control, keys);
+				if (keyBinds.exists(control) && keys != null) keyBinds.set(control, keys);
 		}
 		if (loadedGamepad != null) {
 			for (control => keys in loadedGamepad)
-				if (gamepadBinds.exists(control)) gamepadBinds.set(control, keys);
+				if (gamepadBinds.exists(control) && keys != null) gamepadBinds.set(control, keys);
 		}
+			// Clean old none binds 
+		for (control in keyBinds.keys()) clearInvalidKeys(control);
+		for (control in gamepadBinds.keys()) clearInvalidKeys(control);
+		ensureNoteColorPalettes();
 		if (loadedMods != null) {
 			for (mod => enabled in loadedMods)
 				modsEnabled.set(mod, enabled);
@@ -337,6 +360,46 @@ class ClientPrefs {
 		#end
 		
 		reloadVolumeKeys();
+	}
+
+	// fixin the none thin g
+	static function extraKeysBinds():Void
+	{
+		for (count in [1, 2, 3, 5, 6, 7, 8, 9])
+			for (lane in 1...count + 1)
+			{
+				var action:String = 'note_${count}k_$lane';
+				if (!keyBinds.exists(action)) keyBinds.set(action, []);
+				if (!gamepadBinds.exists(action)) gamepadBinds.set(action, []);
+			}
+	}
+
+	static function ensureNoteColorPalettes():Void
+	{
+		var defaults:SaveVariables = {};
+		if (data.arrowRGB.length == 4)
+		{
+			var previous:Array<Array<FlxColor>> = data.arrowRGB;
+			data.arrowRGB = [for (palette in defaults.arrowRGB) palette.copy()];
+			data.arrowRGB[1] = previous[0];
+			data.arrowRGB[3] = previous[1];
+			data.arrowRGB[5] = previous[2];
+			data.arrowRGB[7] = previous[3];
+		}
+		if (data.arrowRGBPixel.length == 4)
+		{
+			var previousPixel:Array<Array<FlxColor>> = data.arrowRGBPixel;
+			data.arrowRGBPixel = [for (palette in defaults.arrowRGBPixel) palette.copy()];
+			data.arrowRGBPixel[1] = previousPixel[0];
+			data.arrowRGBPixel[3] = previousPixel[1];
+			data.arrowRGBPixel[5] = previousPixel[2];
+			data.arrowRGBPixel[7] = previousPixel[3];
+		}
+		for (i in 0...defaults.arrowRGB.length)
+		{
+			while (data.arrowRGB.length <= i) data.arrowRGB.push(defaults.arrowRGB[data.arrowRGB.length].copy());
+			while (data.arrowRGBPixel.length <= i) data.arrowRGBPixel.push(defaults.arrowRGBPixel[data.arrowRGBPixel.length].copy());
+		}
 	}
 
 	public static function applyFramerate(fps:Int = 60):Void

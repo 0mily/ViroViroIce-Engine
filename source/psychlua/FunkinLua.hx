@@ -21,9 +21,9 @@ import flixel.addons.display.FlxRuntimeShader;
 import cutscenes.DialogueBoxPsych;
 import cutscenes.DialoguePlus;
 
-import objects.StrumNote;
-import objects.Note;
-import objects.NoteSplash;
+import objects.noteShit.misc.StrumNote;
+import objects.noteShit.Note;
+import objects.noteShit.misc.NoteSplash;
 import objects.Character;
 import objects.VideoSprite;
 import objects.PerspectiveSprite;
@@ -1440,7 +1440,7 @@ class FunkinLua {
 						var originalTag:String = tag;
 						var variables = MusicBeatState.getVariables();
 						tag = LuaUtils.formatVariable('tween_$tag');
-						variables.set(tag, objects.NoteRuntimeLane.NoteRuntimeTween.tween(penisExam, values, duration, myOptions != null ? {
+						variables.set(tag, objects.noteShit.notes.NoteRuntimeLane.NoteRuntimeTween.tween(penisExam, values, duration, myOptions != null ? {
 							type: myOptions.type,
 							ease: myOptions.ease,
 							startDelay: myOptions.startDelay,
@@ -1455,7 +1455,7 @@ class FunkinLua {
 						} : null));
 						return tag;
 					} else {
-						objects.NoteRuntimeLane.NoteRuntimeTween.tween(penisExam, values, duration, myOptions != null ? {
+						objects.noteShit.notes.NoteRuntimeLane.NoteRuntimeTween.tween(penisExam, values, duration, myOptions != null ? {
 							type: myOptions.type,
 							ease: myOptions.ease,
 							startDelay: myOptions.startDelay,

@@ -487,7 +487,7 @@ class HScript extends Iris {
 		#end
 		set('Character', objects.Character);
 		set('Alphabet', Alphabet);
-		set('Note', objects.Note);
+		set('Note', objects.noteShit.Note);
 		set('CustomState', CustomState);
 		set('CustomSubstate', CustomSubstate);
 		set('MusicBeatState', MusicBeatState);
@@ -2133,8 +2133,8 @@ class HScript extends Iris {
 		var proxy:Dynamic = {};
 		for (field in Type.getClassFields(flixel.tweens.FlxTween))
 			Reflect.setField(proxy, field, Reflect.field(flixel.tweens.FlxTween, field));
-		Reflect.setField(proxy, 'tween', objects.NoteRuntimeLane.NoteRuntimeTween.tween);
-		Reflect.setField(proxy, 'cancelTweensOf', objects.NoteRuntimeLane.NoteRuntimeTween.cancelTweensOf);
+		Reflect.setField(proxy, 'tween', objects.noteShit.notes.NoteRuntimeLane.NoteRuntimeTween.tween);
+		Reflect.setField(proxy, 'cancelTweensOf', objects.noteShit.notes.NoteRuntimeLane.NoteRuntimeTween.cancelTweensOf);
 		return proxy;
 	}
 }
@@ -2209,7 +2209,7 @@ class CustomInterp extends crowplexus.hscript.Interp {
 			return function(skinName:String, ?strum:Dynamic)
 				return PlayState.instance.setStrumSkin(strum, skinName);
 
-		var runtimeCollection:objects.NoteRuntimeLane.NoteRuntimeCollection = PlayState.instance?.getRuntimeLaneCollection(o);
+		var runtimeCollection:objects.noteShit.notes.NoteRuntimeLane.NoteRuntimeCollection = PlayState.instance?.getRuntimeLaneCollection(o);
 		if (runtimeCollection != null && isRuntimeCollectionField(id))
 			return Reflect.getProperty(runtimeCollection, id);
 		
@@ -2226,7 +2226,7 @@ class CustomInterp extends crowplexus.hscript.Interp {
 		if (o == null)
 			error(EInvalidAccess(id));
 
-		var runtimeCollection:objects.NoteRuntimeLane.NoteRuntimeCollection = PlayState.instance?.getRuntimeLaneCollection(o);
+		var runtimeCollection:objects.noteShit.notes.NoteRuntimeLane.NoteRuntimeCollection = PlayState.instance?.getRuntimeLaneCollection(o);
 		if (runtimeCollection != null && isRuntimeCollectionField(id))
 		{
 			Reflect.setProperty(runtimeCollection, id, v);

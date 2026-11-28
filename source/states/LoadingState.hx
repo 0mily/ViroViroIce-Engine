@@ -23,8 +23,8 @@ import backend.StageData;
 import backend.WeekData;
 import objects.Character;
 
-import objects.Note;
-import objects.NoteSplash;
+import objects.noteShit.Note;
+import objects.noteShit.misc.NoteSplash;
 #if VIDEOS_ALLOWED
 import objects.VideoSprite;
 #end
